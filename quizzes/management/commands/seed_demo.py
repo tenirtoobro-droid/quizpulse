@@ -1,3 +1,6 @@
+import os
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -101,7 +104,235 @@ DEMO_QUIZZES = [
             },
         ],
     },
+    {
+        "title": 'Тайны психотипов MBTI',
+        "description": 'Буквы E/I, S/N, T/F, J/P и знаменитые 16 типов личности: насколько хорошо вы знаете MBTI?',
+        "category": 'general',
+        "tags": ['mbti', 'психология', 'типы личности'],
+        "plays_count": 42,
+        "questions": [
+            {
+                "text": 'Что означает первая буква E/I в типологии MBTI?',
+                "time_limit": 20,
+                "points": 1000,
+                "choices": [('Экстраверсия / Интроверсия (источник энергии)', True), ('Эмоциональность / Интеллект', False), ('Эмпатия / Импульсивность', False), ('Энергия / Идея', False)],
+            },
+            {
+                "text": 'Какой психотип в MBTI называют «Архитектор» (стратегический склад ума и склонность к планированию)?',
+                "time_limit": 20,
+                "points": 1000,
+                "choices": [('INTJ', True), ('ENFP', False), ('ISFJ', False), ('ESTP', False)],
+            },
+            {
+                "text": 'За что отвечает пара букв T / F (Thinking / Feeling) в модели MBTI?',
+                "time_limit": 20,
+                "points": 1000,
+                "choices": [('За способ принятия решений: логика или ценности', True), ('За скорость реакции в стрессе', False), ('За отношение к порядку и дедлайнам', False), ('За уровень общительности', False)],
+            },
+            {
+                "text": 'Какой тип (J — Judging) предпочитает чёткий план, структуру и завершённость задач?',
+                "time_limit": 20,
+                "points": 1000,
+                "choices": [('Рационал / Планировщик (J)', True), ('Спонтанный исследователь (P)', False), ('Интуитивный наблюдатель (N)', False), ('Сенсорик (S)', False)],
+            },
+            {
+                "text": 'Сколько всего комбинаций психотипов существует в классической системе MBTI?',
+                "time_limit": 20,
+                "points": 1000,
+                "choices": [('16', True), ('8', False), ('12', False), ('24', False)],
+            },
+        ],
+    },
+    {
+        "title": 'Хардкорный Linux: процессы, права и сеть',
+        "description": 'SUID, сигналы, зомби-процессы, umask, inode, /proc, strace и systemd — для тех, кто живёт в терминале.',
+        "category": 'cybersecurity',
+        "tags": ['linux', 'bash', 'sysadmin', 'devops'],
+        "plays_count": 37,
+        "questions": [
+            {
+                "text": 'Что делает специальный бит доступа в команде `chmod 4755 script` (SUID)?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('Запускает файл с правами владельца файла', True), ('Запрещает удаление файла всем кроме root', False), ('Открывает запись в файл для любой группы', False), ('Включает шифрование файла при чтении', False)],
+            },
+            {
+                "text": 'Какая разница между сигналами `SIGTERM (15)` и `SIGKILL (9)` при завершении процесса?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('SIGTERM можно перехватить для корректного завершения, а SIGKILL убивает процесс немедленно на уровне ядра', True), ('SIGKILL отправляется только дочерним процессам', False), ('SIGTERM перезагружает службу, а SIGKILL ставит на паузу', False), ('Между ними нет разницы в Linux', False)],
+            },
+            {
+                "text": 'Что такое процесс-зомби (состояние Z в `ps` / `top`)?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('Завершившийся процесс, чей код возврата ещё не прочитал родительский процесс через wait()', True), ('Зависший процесс, бесконечно потребляющий 100% CPU', False), ('Скрытый фоновый демон без терминала', False), ('Процесс с утечкой памяти в swap', False)],
+            },
+            {
+                "text": 'При значении `umask 027` какие права по умолчанию получит новый созданный обычный файл?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('640 (rw-r-----)', True), ('750 (rwxr-x---)', False), ('644 (rw-r--r--)', False), ('775 (rwxrwxr-x)', False)],
+            },
+            {
+                "text": 'Почему в Linux нельзя создать жёсткую ссылку (hard link) на файл, находящийся на другом разделе диска?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('Hard link ссылается на номер inode, который уникален только в пределах одной файловой системы', True), ('Ядро запрещает это из-за ограничений SELinux', False), ('На разных разделах разные права root', False), ('Жёсткие ссылки работают только для каталогов', False)],
+            },
+            {
+                "text": 'Какая команда показывает, какой именно процесс сейчас удерживает открытым файл или сетевой порт?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('lsof', True), ('df -h', False), ('lsblk', False), ('uname -a', False)],
+            },
+            {
+                "text": 'Какая виртуальная файловая система в Linux предоставляет информацию о процессах и параметрах ядра прямо в оперативной памяти?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('/proc', True), ('/var', False), ('/opt', False), ('/etc', False)],
+            },
+            {
+                "text": 'Что произойдёт, если на диске закончились свободные inode, хотя гигабайты свободного места ещё есть?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('Невозможно будет создать ни одного нового файла или каталога', True), ('Система автоматически удалит старые логи', False), ('Файлы перестанут читаться, но будут создаваться', False), ('Linux сам увеличит число inode без перезагрузки', False)],
+            },
+            {
+                "text": 'Какой инструмент позволяет перехватывать и просматривать системные вызовы (syscalls), которые программа делает к ядру Linux?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('strace', True), ('journalctl', False), ('chmod', False), ('crontab', False)],
+            },
+            {
+                "text": 'Какой командой в systemd можно включить автозапуск сервиса при старте системы и сразу запустить его сейчас?',
+                "time_limit": 25,
+                "points": 1000,
+                "choices": [('systemctl enable --now <service>', True), ('systemctl reload <service>', False), ('systemctl mask <service>', False), ('systemctl daemon-reload <service>', False)],
+            },
+        ],
+    },
+    {
+        "title": 'Страны и их столицы: мировой челлендж',
+        "description": '15 столиц со всех континентов — от Бишкека до Рейкьявика. Успеете за 15 секунд?',
+        "category": 'general',
+        "tags": ['география', 'столицы', 'мир'],
+        "plays_count": 54,
+        "questions": [
+            {
+                "text": 'Столица Кыргызстана?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Бишкек', True), ('Ош', False), ('Каракол', False), ('Алматы', False)],
+            },
+            {
+                "text": 'Столица Австралии?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Канберра', True), ('Сидней', False), ('Мельбурн', False), ('Брисбен', False)],
+            },
+            {
+                "text": 'Столица Бразилии?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Бразилиа', True), ('Рио-де-Жанейро', False), ('Сан-Паулу', False), ('Салвадор', False)],
+            },
+            {
+                "text": 'Столица Канады?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Оттава', True), ('Торонто', False), ('Ванкувер', False), ('Монреаль', False)],
+            },
+            {
+                "text": 'Столица Турции?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Анкара', True), ('Стамбул', False), ('Измир', False), ('Анталья', False)],
+            },
+            {
+                "text": 'Столица Швейцарии (де-факто)?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Берн', True), ('Цюрих', False), ('Женева', False), ('Базель', False)],
+            },
+            {
+                "text": 'Столица Новой Зеландии?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Веллингтон', True), ('Окленд', False), ('Крайстчерч', False), ('Гамильтон', False)],
+            },
+            {
+                "text": 'Столица Марокко?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Рабат', True), ('Касабланка', False), ('Марракеш', False), ('Фес', False)],
+            },
+            {
+                "text": 'Столица Казахстана?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Астана', True), ('Алматы', False), ('Шымкент', False), ('Караганда', False)],
+            },
+            {
+                "text": 'Столица Вьетнама?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Ханой', True), ('Хошимин', False), ('Дананг', False), ('Хюэ', False)],
+            },
+            {
+                "text": 'Столица Нигерии?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Абуджа', True), ('Лагос', False), ('Кано', False), ('Ибадан', False)],
+            },
+            {
+                "text": 'Столица Аргентины?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Буэнос-Айрес', True), ('Кордова', False), ('Росарио', False), ('Мендоса', False)],
+            },
+            {
+                "text": 'Столица Южной Кореи?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Сеул', True), ('Пусан', False), ('Инчхон', False), ('Тэгу', False)],
+            },
+            {
+                "text": 'Столица Мьянмы?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Нейпьидо', True), ('Янгон', False), ('Мандалай', False), ('Баган', False)],
+            },
+            {
+                "text": 'Столица Исландии?',
+                "time_limit": 15,
+                "points": 1000,
+                "choices": [('Рейкьявик', True), ('Акюрейри', False), ('Коупавогюр', False), ('Кеблавик', False)],
+            },
+        ],
+    },
 ]
+
+
+def _demo_password(default, env_name):
+    """Known demo passwords only for local development and tests.
+
+    On a production server (DEBUG off) a public, well-known password for the demo
+    superuser would let anyone into the admin. There the password comes from an
+    environment variable, and without one the account gets an unusable password.
+    """
+    if settings.DEBUG or getattr(settings, "TESTING", False):
+        return default
+    return os.environ.get(env_name) or None
+
+
+def _set_demo_password(user, default, env_name):
+    password = _demo_password(default, env_name)
+    if password:
+        user.set_password(password)
+    else:
+        user.set_unusable_password()
+    user.save()
 
 
 class Command(BaseCommand):
@@ -115,16 +346,14 @@ class Command(BaseCommand):
             defaults={"email": "admin@example.com", "is_staff": True, "is_superuser": True},
         )
         if created:
-            admin_user.set_password("admin1234")
-            admin_user.save()
+            _set_demo_password(admin_user, "admin1234", "DEMO_ADMIN_PASSWORD")
 
         student_user, s_created = User.objects.get_or_create(
             username="student",
             defaults={"email": "student@example.com"},
         )
         if s_created:
-            student_user.set_password("student1234")
-            student_user.save()
+            _set_demo_password(student_user, "student1234", "DEMO_STUDENT_PASSWORD")
 
         created_count = 0
         for idx, item in enumerate(DEMO_QUIZZES):

@@ -859,6 +859,56 @@ class SeedDemoTests(TestCase):
         self.assertEqual(Quiz.objects.count(), count)
         self.assertTrue(User.objects.filter(username="student").exists())
 
+    def test_new_demo_quizzes(self):
+        call_command("seed_demo", stdout=StringIO())
+        expected = {
+            "Тайны психотипов MBTI": (5, 20, "general", 42, {"mbti", "психология", "типы личности"}),
+            "Хардкорный Linux: процессы, права и сеть": (10, 25, "cybersecurity", 37, {"linux", "bash", "sysadmin", "devops"}),
+            "Страны и их столицы: мировой челлендж": (15, 15, "general", 54, {"география", "столицы", "мир"}),
+        }
+        for title, (count, limit, category, plays, tags) in expected.items():
+            with self.subTest(quiz=title):
+                quiz = Quiz.objects.get(title=title)
+                self.assertTrue(quiz.is_public)
+                self.assertEqual((quiz.category, quiz.plays_count), (category, plays))
+                self.assertEqual(set(quiz.tags.values_list("name", flat=True)), tags)
+                questions = list(quiz.questions.all())
+                self.assertEqual(len(questions), count)
+                for question in questions:
+                    self.assertEqual((question.time_limit, question.points), (limit, 1000))
+                    self.assertEqual(question.choices.count(), 4)
+                    self.assertEqual(question.choices.filter(is_correct=True).count(), 1)
+        capitals = Quiz.objects.get(title="Страны и их столицы: мировой челлендж")
+        first = capitals.questions.get(order=0)
+        self.assertEqual(first.text, "Столица Кыргызстана?")
+        self.assertEqual(first.choices.get(is_correct=True).text, "Бишкек")
+        self.assertEqual(Quiz.objects.filter(title="Тайны психотипов MBTI").count(), 1)
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(Quiz.objects.filter(title="Тайны психотипов MBTI").count(), 1)
+        self.assertEqual(capitals.questions.count(), 15)
+
+    def test_demo_passwords_only_in_development(self):
+        call_command("seed_demo", stdout=StringIO())
+        self.assertTrue(User.objects.get(username="admin").check_password("admin1234"))
+
+    @override_settings(DEBUG=False, TESTING=False)
+    def test_production_seed_never_uses_public_passwords(self):
+        with mock.patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("DEMO_ADMIN_PASSWORD", None)
+            env.pop("DEMO_STUDENT_PASSWORD", None)
+            call_command("seed_demo", stdout=StringIO())
+        admin = User.objects.get(username="admin")
+        self.assertFalse(admin.has_usable_password())
+        self.assertFalse(User.objects.get(username="student").has_usable_password())
+
+    @override_settings(DEBUG=False, TESTING=False)
+    def test_production_seed_uses_password_from_environment(self):
+        with mock.patch.dict("os.environ", {"DEMO_ADMIN_PASSWORD": "S3cure-from-env!"}):
+            call_command("seed_demo", stdout=StringIO())
+        admin = User.objects.get(username="admin")
+        self.assertTrue(admin.check_password("S3cure-from-env!"))
+        self.assertFalse(admin.check_password("admin1234"))
+
 
 class LoginRequiredTests(MediaTestCase):
     """Creating and managing quizzes needs an account; playing and studying do not."""
