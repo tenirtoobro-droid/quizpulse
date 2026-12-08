@@ -1,0 +1,464 @@
+{% extends "base.html" %}
+{% block title %}Комната {{ room.pin }} — {{ room.quiz.title }}{% endblock %}
+{% block content %}
+<div class="qp-pin-box arena-pin-compact">
+  <div>КОД КОМНАТЫ</div>
+  <div class="qp-pin-code">{{ room.pin }}</div>
+  <div>Квиз: {{ room.quiz.title }}</div>
+  {% if player %}
+    <div class="arena-me" id="arena-me">{% include "arena/_avatar.html" with key=player.avatar glyph=player.avatar_glyph label=player.avatar_label %} <span><span class="qp-only-nomad">Воин Кагана · </span>{{ player.nickname }} • <span id="arena-my-score">{{ player.score }}</span> очков</span></div>
+  {% endif %}
+</div>
+
+{% if is_host %}
+  <section class="qp-panel arena-host-panel" style="margin-bottom:20px;">
+    <div class="arena-host-head">
+      <h2 style="margin:0;">
+        <span class="qp-not-nomad">Игроки</span><span class="qp-only-nomad">Воины и послы Кагана</span>
+        (<span id="arena-player-count">{{ players|length }}</span>)
+      </h2>
+      <span class="arena-host-badge" id="host-title">
+        <span class="qp-not-nomad">🎙 Ведущий</span><span class="qp-only-nomad">👑 Каган</span>
+      </span>
+      <span class="qp-badge" style="background:var(--qp-primary);" id="arena-answered-badge">наблюдение</span>
+    </div>
+    <div id="arena-player-list" class="arena-roster">
+      {% for participant in players %}
+        <span class="arena-roster-item">{% include "arena/_avatar.html" with key=participant.avatar glyph=participant.avatar_glyph label=participant.avatar_label %}<span>{{ participant.nickname }} — {{ participant.score }}</span></span>
+      {% empty %}
+        <span style="color:var(--qp-muted);">Пока никто не подключился.</span>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+{% if not is_host and not player %}
+  <section class="qp-panel">
+    <h1>Игра уже началась</h1>
+    <p>Подключиться к этой комнате уже нельзя. Попросите ведущего создать новую комнату.</p>
+    <a class="qp-btn qp-btn-light" href="{% url 'arena:join_room' %}">Войти в другую комнату</a>
+  </section>
+{% else %}
+  <div
+    id="arena-live-game"
+    data-is-host="{% if is_host %}true{% else %}false{% endif %}"
+    data-has-player="{% if player %}true{% else %}false{% endif %}"
+  >
+    <section id="arena-question-stage" class="qp-panel">
+      <div class="arena-question-meta">
+        <span id="arena-question-progress" class="qp-badge" style="background:var(--qp-primary-light);">
+          Вопрос {{ room.current_question_index|add:1 }} из {{ question_count }}
+        </span>
+        <span class="arena-timer" id="arena-timer">--</span>
+      </div>
+      <h1 id="arena-question-text" class="arena-question-text">{{ question.text|default:"Ожидаем состояние игры…" }}</h1>
+      <div id="arena-question-media"></div>
+      <div id="arena-choice-grid" class="qp-choices-grid arena-choice-grid{% if is_host %} arena-choice-grid-host{% endif %}">
+        {% if question %}
+          {% for choice in question.choices.all %}
+            <div class="qp-choice-tile tile-{{ choice.color_index }}" {% if is_host %}aria-disabled="true"{% endif %}>
+              <span class="qp-tile-shape" aria-hidden="true">{% if choice.color_index == 0 %}▲{% elif choice.color_index == 1 %}◆{% elif choice.color_index == 2 %}●{% else %}■{% endif %}</span>
+              <span>{{ choice.text }}</span>
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+      <p id="arena-player-status" role="status" aria-live="polite" class="arena-status">
+        {% if is_host %}Вы ведущий: наблюдайте за ходом игры и статистикой.{% elif player %}Выберите вариант ответа — он отправится сразу.{% endif %}
+      </p>
+      {% if is_host %}
+        <form method="post" action="{% url 'arena:advance_round' room.pin %}" id="arena-end-question-form" style="margin-top:12px;">
+          {% csrf_token %}
+          <input type="hidden" name="phase" value="question" />
+          <input type="hidden" name="question_index" value="{{ room.current_question_index }}" />
+          <button type="submit" class="qp-btn qp-btn-light">Завершить вопрос досрочно</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section id="arena-round-results" class="qp-panel" style="display:none;" aria-live="polite">
+      <span class="qp-badge" style="background:var(--qp-primary-light);">Итоги вопроса</span>
+      <h2 id="arena-results-question" style="margin:10px 0 4px;"></h2>
+      {% if player %}
+        <div id="arena-my-result" class="arena-my-result" hidden></div>
+      {% endif %}
+      <div id="arena-vote-chart" class="arena-vote-chart"></div>
+      <p id="arena-results-waiting" style="color:var(--qp-muted);"></p>
+      {% if is_host %}
+        <form method="post" action="{% url 'arena:advance_round' room.pin %}" id="arena-advance-form" style="margin-top:20px;">
+          {% csrf_token %}
+          <input type="hidden" name="phase" value="results" />
+          <input type="hidden" name="question_index" value="{{ room.current_question_index }}" />
+          <button type="submit" class="qp-btn qp-btn-primary" id="arena-advance-btn">
+            {% if room.current_question_index|add:1 >= question_count %}Показать итоги игры →{% else %}Следующий вопрос →{% endif %}
+          </button>
+        </form>
+      {% else %}
+        <p style="margin-top:20px;">Ожидаем ведущего и следующий вопрос…</p>
+      {% endif %}
+    </section>
+
+    <section id="arena-final-results" class="qp-panel" style="display:none;" aria-live="polite">
+      <span class="qp-badge" style="background:var(--qp-accent);color:var(--qp-accent-text);">Игра завершена</span>
+      <h1><span class="qp-not-nomad">Победители</span><span class="qp-only-nomad">Приближённые Кагана</span></h1>
+      <div id="arena-podium" class="arena-podium"></div>
+      {% if player %}
+        <p id="arena-final-me" class="arena-my-result" hidden></p>
+      {% endif %}
+      {% if is_host %}
+        <h2 style="margin-top:24px;">Подробная статистика игроков</h2>
+        <div class="arena-table-wrap">
+          <table class="arena-stats-table">
+            <thead>
+              <tr>
+                <th>Место</th>
+                <th>Игрок</th>
+                <th>Очки</th>
+                <th>Верно</th>
+                <th>Неверно</th>
+                <th>Без ответа</th>
+                <th>Точность</th>
+                <th>Ср. время</th>
+              </tr>
+            </thead>
+            <tbody id="arena-final-stats"></tbody>
+          </table>
+        </div>
+      {% endif %}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;">
+        {% if is_host %}
+          <a href="{% url 'arena:host_quiz' room.quiz.pk %}" class="qp-btn qp-btn-purple">Сыграть ещё раз</a>
+        {% else %}
+          <a href="{% url 'arena:join_room' %}" class="qp-btn qp-btn-purple">Новая игра по PIN</a>
+        {% endif %}
+        <a href="{% url 'quizzes:discover' %}" class="qp-btn qp-btn-light">В каталог</a>
+      </div>
+    </section>
+  </div>
+{% endif %}
+
+<form id="arena-csrf-form" hidden>{% csrf_token %}</form>
+
+<script>
+(function() {
+  const game = document.getElementById("arena-live-game");
+  if (!game) return;
+
+  const SHAPES = ["▲", "◆", "●", "■"];
+  const NOMAD_PLACES = ["Правая рука Кагана", "Левая рука Кагана", "Советник Кагана"];
+  const isHost = game.dataset.isHost === "true";
+  const hasPlayer = game.dataset.hasPlayer === "true";
+  const statusUrl = "{% url 'arena:room_status' room.pin %}";
+  const answerUrl = "{% url 'arena:submit_answer' room.pin %}";
+  const questionStage = document.getElementById("arena-question-stage");
+  const resultsStage = document.getElementById("arena-round-results");
+  const finalStage = document.getElementById("arena-final-results");
+  const questionText = document.getElementById("arena-question-text");
+  const questionMedia = document.getElementById("arena-question-media");
+  const choiceGrid = document.getElementById("arena-choice-grid");
+  const playerStatus = document.getElementById("arena-player-status");
+  const timer = document.getElementById("arena-timer");
+  const csrfToken = document.querySelector("#arena-csrf-form [name=csrfmiddlewaretoken]").value;
+  let lastRenderedQuestionId = null;
+  let answeredLocally = false;
+  let selectedChoiceId = null;
+  let polling = false;
+  let finished = false;
+  let pollTimer = null;
+
+  function shapeSpan(colorIndex) {
+    const span = document.createElement("span");
+    span.className = "qp-tile-shape";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = SHAPES[colorIndex % 4];
+    return span;
+  }
+
+  function renderMedia(question) {
+    questionMedia.replaceChildren();
+    if (!question.media_url) return;
+    const media = document.createElement(question.media_is_video ? "video" : "img");
+    media.className = "arena-question-media";
+    media.src = question.media_url;
+    if (question.media_is_video) {
+      media.controls = true;
+      media.playsInline = true;
+    } else {
+      media.alt = "Медиа к вопросу";
+    }
+    questionMedia.appendChild(media);
+  }
+
+  function updateMyScore(score) {
+    const el = document.getElementById("arena-my-score");
+    if (el && typeof score === "number") el.textContent = score;
+  }
+
+  function renderQuestion(data) {
+    const question = data.question;
+    if (!question) return;
+    questionStage.style.display = "block";
+    resultsStage.style.display = "none";
+    finalStage.style.display = "none";
+    document.getElementById("arena-question-progress").textContent = `Вопрос ${data.question_index + 1} из ${data.total_questions}`;
+    questionText.textContent = question.text;
+    const remaining = data.seconds_remaining ?? question.time_limit;
+    timer.textContent = `${remaining} с`;
+    timer.classList.toggle("arena-timer-low", remaining <= 5);
+    if (lastRenderedQuestionId !== question.id) {
+      answeredLocally = false;
+      selectedChoiceId = null;
+      lastRenderedQuestionId = question.id;
+      renderMedia(question);
+      choiceGrid.replaceChildren();
+      question.choices.forEach((choice) => {
+        const tile = document.createElement(isHost ? "div" : "button");
+        tile.className = `qp-choice-tile tile-${choice.color_index % 4}`;
+        tile.dataset.choiceId = choice.id;
+        if (!isHost) {
+          tile.type = "button";
+          tile.setAttribute("aria-label", `${SHAPES[choice.color_index % 4]} ${choice.text}`);
+          tile.addEventListener("click", () => submitAnswer(choice.id, tile));
+        } else {
+          tile.setAttribute("aria-disabled", "true");
+        }
+        const text = document.createElement("span");
+        text.textContent = choice.text;
+        tile.append(shapeSpan(choice.color_index), text);
+        choiceGrid.appendChild(tile);
+      });
+    }
+    const waiting = answeredLocally || data.player_answered;
+    choiceGrid.querySelectorAll("button").forEach((button) => {
+      button.disabled = isHost || !hasPlayer || waiting || remaining <= 0;
+    });
+    if (isHost) {
+      playerStatus.textContent = `Ведущий наблюдает: ответили ${data.players_answered} из ${data.total_players}.`;
+    } else if (!hasPlayer) {
+      playerStatus.textContent = "Для участия нужно подключиться к комнате до начала игры.";
+    } else if (waiting) {
+      playerStatus.textContent = "Ответ принят. Ждём остальных игроков или окончания таймера…";
+    } else if (remaining <= 0) {
+      playerStatus.textContent = "Время вышло!";
+    } else {
+      playerStatus.textContent = "Нажмите на вариант — ответ отправится сразу.";
+    }
+  }
+
+  async function submitAnswer(choiceId, tile) {
+    if (answeredLocally || isHost || !hasPlayer) return;
+    answeredLocally = true;
+    selectedChoiceId = choiceId;
+    choiceGrid.querySelectorAll("button").forEach((button) => {
+      button.disabled = true;
+      button.classList.toggle("selected", button === tile);
+      button.classList.toggle("not-selected", button !== tile);
+    });
+    playerStatus.textContent = "Отправляем ответ…";
+    try {
+      const response = await fetch(answerUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "X-CSRFToken": csrfToken,
+        },
+        body: new URLSearchParams({choice_id: String(choiceId)}),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (data.error === "answer_already_submitted") {
+          playerStatus.textContent = "Ответ уже был принят ранее.";
+          return;
+        }
+        if (data.error === "answer_time_expired" || data.error === "round_not_accepting_answers") {
+          playerStatus.textContent = "Время вышло — ответ не засчитан.";
+          pollStatus();
+          return;
+        }
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+      playerStatus.textContent = "Ответ принят! Ждём остальных игроков…";
+    } catch (error) {
+      answeredLocally = false;
+      selectedChoiceId = null;
+      choiceGrid.querySelectorAll("button").forEach((button) => button.classList.remove("selected", "not-selected"));
+      playerStatus.textContent = "Не удалось отправить ответ. Попробуйте ещё раз.";
+      pollStatus();
+    }
+  }
+
+  function renderRoundResults(data) {
+    questionStage.style.display = "none";
+    resultsStage.style.display = "block";
+    finalStage.style.display = "none";
+    document.getElementById("arena-results-question").textContent = data.question ? data.question.text : "";
+    const result = data.round_results;
+    const chart = document.getElementById("arena-vote-chart");
+    chart.replaceChildren();
+    if (result) {
+      const maxVotes = Math.max(1, ...result.votes.map((vote) => vote.count));
+      result.votes.forEach((vote, index) => {
+        const column = document.createElement("div");
+        column.className = "arena-chart-column";
+        const number = document.createElement("strong");
+        number.textContent = String(vote.count);
+        const bar = document.createElement("div");
+        bar.className = `arena-chart-bar tile-${vote.color_index % 4}`;
+        bar.style.height = `${Math.max(12, Math.round(vote.count / maxVotes * 150))}px`;
+        if (!vote.is_correct) bar.classList.add("arena-chart-bar-muted");
+        const label = document.createElement("span");
+        label.className = "arena-chart-label";
+        label.textContent = `${SHAPES[vote.color_index % 4]} ${vote.text || `Вариант ${index + 1}`}`;
+        label.title = vote.text;
+        const correct = document.createElement("span");
+        correct.className = "arena-correct-mark";
+        correct.textContent = vote.is_correct ? "✓ Верно" : "";
+        column.append(number, bar, label, correct);
+        chart.appendChild(column);
+      });
+    }
+    document.getElementById("arena-results-waiting").textContent =
+      `Ответили ${data.players_answered} из ${data.total_players}.`;
+    renderMyResult(data.player_result);
+  }
+
+  function renderMyResult(info) {
+    const box = document.getElementById("arena-my-result");
+    if (!box || !info) return;
+    box.hidden = false;
+    box.className = `arena-my-result ${info.is_correct ? "is-correct" : "is-wrong"}`;
+    if (!info.answered) box.textContent = `⏱ Нет ответа. Всего: ${info.total_score} очков • ${info.rank} место`;
+    else if (info.is_correct) box.textContent = `✅ Верно! +${info.points} очков. Всего: ${info.total_score} • ${info.rank} место`;
+    else box.textContent = `❌ Неверно. Всего: ${info.total_score} очков • ${info.rank} место`;
+    updateMyScore(info.total_score);
+  }
+
+  function renderFinalResults(data) {
+    questionStage.style.display = "none";
+    resultsStage.style.display = "none";
+    finalStage.style.display = "block";
+    const podium = document.getElementById("arena-podium");
+    podium.replaceChildren();
+    (data.podium || []).forEach((player) => {
+      const card = document.createElement("div");
+      card.className = `arena-podium-card arena-podium-place-${player.rank}`;
+      const medal = document.createElement("span");
+      medal.className = "arena-podium-medal";
+      medal.textContent = ["🥇", "🥈", "🥉"][player.rank - 1] || "";
+      const place = document.createElement("strong");
+      place.className = "arena-podium-place";
+      place.append(
+        window.QP.roleSpan(`${player.rank} место`, "qp-not-nomad"),
+        window.QP.roleSpan(NOMAD_PLACES[player.rank - 1] || `${player.rank} место`, "qp-only-nomad"),
+      );
+      const avatar = window.QP.avatar(player, "xl");
+      const nickname = document.createElement("span");
+      nickname.className = "arena-podium-name";
+      nickname.textContent = player.nickname;
+      const score = document.createElement("b");
+      score.textContent = `${player.score} очков`;
+      card.append(medal, place, avatar, nickname, score);
+      podium.appendChild(card);
+    });
+    if (!(data.podium || []).length) {
+      const empty = document.createElement("p");
+      empty.textContent = "В игре не было участников.";
+      podium.appendChild(empty);
+    }
+
+    const finalMe = document.getElementById("arena-final-me");
+    if (finalMe && data.player_result) {
+      finalMe.hidden = false;
+      finalMe.textContent = `Ваш итог: ${data.player_result.total_score} очков • ${data.player_result.rank} место`;
+      updateMyScore(data.player_result.total_score);
+    }
+
+    const body = document.getElementById("arena-final-stats");
+    if (body) {
+      body.replaceChildren();
+      (data.standings || []).forEach((player) => {
+        const row = document.createElement("tr");
+        [
+          player.rank,
+          player.nickname,
+          player.score,
+          player.correct_count,
+          player.wrong_count,
+          player.unanswered_count,
+          `${player.accuracy}%`,
+          player.avg_time === null ? "—" : `${player.avg_time} с`,
+        ].forEach((value, index) => {
+          const cell = document.createElement("td");
+          if (index === 1) {
+            cell.className = "arena-stats-player";
+            const name = document.createElement("span");
+            name.textContent = String(value);
+            cell.append(window.QP.avatar(player, "sm"), name);
+          } else {
+            cell.textContent = String(value);
+          }
+          cell.dataset.label = body.closest("table").querySelectorAll("th")[index].textContent;
+          row.appendChild(cell);
+        });
+        body.appendChild(row);
+      });
+    }
+  }
+
+  function renderRoster(players) {
+    const list = document.getElementById("arena-player-list");
+    const count = document.getElementById("arena-player-count");
+    if (!list || !count) return;
+    count.textContent = players.length;
+    list.replaceChildren();
+    if (!players.length) {
+      const empty = document.createElement("span");
+      empty.style.color = "var(--qp-muted)";
+      empty.textContent = "Пока никто не подключился.";
+      list.appendChild(empty);
+      return;
+    }
+    players.forEach((player) => {
+      const badge = document.createElement("span");
+      badge.className = "arena-roster-item" + (player.answered ? " has-answered" : "");
+      const label = document.createElement("span");
+      label.textContent = `${player.answered ? "✓ " : ""}${player.nickname} — ${player.score}`;
+      badge.append(window.QP.avatar(player), label);
+      list.appendChild(badge);
+    });
+  }
+
+  async function pollStatus() {
+    if (polling || finished) return;
+    polling = true;
+    try {
+      const response = await fetch(statusUrl, {cache: "no-store", credentials: "same-origin"});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (isHost) {
+        renderRoster(data.player_details || []);
+        const badge = document.getElementById("arena-answered-badge");
+        if (badge) badge.textContent = data.phase === "question"
+          ? `Ответили: ${data.players_answered}/${data.total_players}`
+          : "наблюдение";
+      }
+      if (data.phase === "question") renderQuestion(data);
+      else if (data.phase === "results") renderRoundResults(data);
+      else if (data.phase === "finished") {
+        renderFinalResults(data);
+        finished = true;
+        window.clearInterval(pollTimer);
+      }
+    } catch (error) {
+      if (playerStatus) playerStatus.textContent = "Потеряно соединение с комнатой. Переподключение…";
+    } finally {
+      polling = false;
+    }
+  }
+
+  pollStatus();
+  pollTimer = window.setInterval(pollStatus, 1000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Результат — {{ quiz.title }}{% endblock %}
+{% block content %}
+<div class="qp-pin-box">
+  <div style="font-size:1rem;font-weight:800;opacity:0.9;">РЕЗУЛЬТАТ ПРОХОЖДЕНИЯ</div>
+  <h1 style="margin:6px 0;">{{ quiz.title }}</h1>
+  <div class="qp-pin-code">{{ attempt.score }} очков</div>
+  <div style="font-size:1.05rem;font-weight:700;">
+    Игрок: {{ attempt.nickname }} • Верных ответов: {{ attempt.correct_count }} из {{ attempt.total_questions }} ({{ attempt.accuracy_percent }}%)
+  </div>
+  <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+    <a href="{% url 'quizzes:quiz_play' quiz.pk %}" class="qp-btn qp-btn-yellow">Пройти ещё раз</a>
+    <a href="{% url 'quizzes:discover' %}" class="qp-btn qp-btn-light">В каталог</a>
+  </div>
+</div>
+
+{% include "quizzes/_accuracy_card.html" with attempt=attempt compact=True %}
+
+{% if review_items %}
+<div class="qp-panel" style="margin-bottom:20px;">
+  <h2 style="margin:0 0 14px;">Разбор ответов</h2>
+  {% for item in review_items %}
+    <div class="qp-review-item {% if item.is_right %}is-right{% else %}is-wrong{% endif %}">
+      <div style="font-weight:800;">{{ forloop.counter }}. {{ item.question.text }}</div>
+      <div style="font-size:0.92rem;margin-top:4px;" class="review-line">
+        {% if item.is_right %}✅{% else %}❌{% endif %}
+        Ваш ответ: <strong>{{ item.chosen.text|default:"Не выбран (время вышло)" }}</strong>
+        • Правильный ответ: <strong class="qp-review-correct">{{ item.correct.text|default:"не задан" }}</strong>
+        • <strong class="review-points">{% if item.is_right %}+{{ item.points }}{% else %}0{% endif %} очков</strong>
+        {% if item.elapsed_seconds is not None %}<span style="color:var(--qp-muted);">(ответ за {{ item.elapsed_seconds }} с)</span>{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="qp-panel">
+  <h2 style="margin:0 0 14px;">Таблица лидеров</h2>
+  <ol style="margin:0;padding-left:20px;">
+    {% for item in top_attempts %}
+      <li style="padding:6px 0;font-weight:700;">
+        {{ item.nickname }} — <span style="color:var(--qp-primary);">{{ item.score }} очков</span> ({{ item.correct_count }}/{{ item.total_questions }})
+      </li>
+    {% empty %}
+      <li>Пока нет результатов.</li>
+    {% endfor %}
+  </ol>
+</div>
+{% endblock %}

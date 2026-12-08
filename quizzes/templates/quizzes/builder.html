@@ -1,0 +1,601 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Редактирование квиза{% else %}Создание квиза{% endif %} — QuizPulse{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
+  <h1 style="margin:0;">{% if is_edit %}Редактировать квиз{% else %}Конструктор квиза{% endif %}</h1>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <input type="file" id="quiz-json-file" accept=".json,application/json" hidden />
+    <button type="button" id="import-quiz-json-btn" class="qp-btn qp-btn-light">Импорт JSON</button>
+    <button type="button" id="export-quiz-json-btn" class="qp-btn qp-btn-light">Экспорт JSON</button>
+  </div>
+</div>
+
+<div id="builder-validation-error" class="qp-alert qp-alert-error" style="display:none;" role="alert"></div>
+{% if reupload_notice %}
+  <div class="qp-alert qp-alert-warning" id="builder-reupload-notice">
+    Вопросы и варианты ответов сохранены. Браузер не может повторно отправить выбранные файлы — выберите медиафайлы для новых вопросов ещё раз.
+  </div>
+{% endif %}
+<p id="quiz-json-status" role="status" aria-live="polite" style="min-height:1.4em;margin:-10px 0 12px;"></p>
+
+<form method="post" enctype="multipart/form-data" id="quiz-builder-form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="questions_json" id="id_questions_json" value="" />
+
+  {% if form.non_field_errors %}
+    <div class="qp-alert qp-alert-error">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="qp-panel" style="margin-bottom:20px;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+      <div>
+        <label for="{{ form.title.id_for_label }}" class="qp-label">Название квиза *</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="qp-field-error">{{ form.title.errors|striptags }}</div>{% endif %}
+      </div>
+      <div>
+        <label for="{{ form.category.id_for_label }}" class="qp-label">Тема / Категория</label>
+        {{ form.category }}
+        {% if form.category.errors %}<div class="qp-field-error">{{ form.category.errors|striptags }}</div>{% endif %}
+      </div>
+      <div>
+        <label for="{{ form.visibility.id_for_label }}" class="qp-label">Публикация</label>
+        {{ form.visibility }}
+        {% if form.visibility.errors %}<div class="qp-field-error">{{ form.visibility.errors|striptags }}</div>{% endif %}
+      </div>
+    </div>
+    <div style="margin-top:14px;">
+      <label for="{{ form.tags_input.id_for_label }}" class="qp-label">Теги (через запятую)</label>
+      {{ form.tags_input }}
+      {% if form.tags_input.errors %}<div class="qp-field-error">{{ form.tags_input.errors|striptags }}</div>{% endif %}
+    </div>
+    <div style="margin-top:14px;">
+      <label for="{{ form.description.id_for_label }}" class="qp-label">Описание</label>
+      {{ form.description }}
+      {% if form.description.errors %}<div class="qp-field-error">{{ form.description.errors|striptags }}</div>{% endif %}
+    </div>
+    <div style="margin-top:14px;">
+      <label for="{{ form.cover_image_url.id_for_label }}" class="qp-label">Обложка (ссылка https://...)</label>
+      {{ form.cover_image_url }}
+      <img id="cover-image-preview" alt="Предпросмотр обложки" style="display:none;max-width:320px;max-height:180px;object-fit:cover;border-radius:12px;margin-top:10px;" />
+      {% if form.cover_image_url.errors %}
+        <div class="qp-field-error">{{ form.cover_image_url.errors|striptags }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="qp-builder-layout">
+    <aside class="qp-panel">
+      <div style="font-weight:800;margin-bottom:10px;">Вопросы (<span id="slide-count">0</span>)</div>
+      <div id="slides-list"></div>
+      <button type="button" id="add-question-btn" class="qp-btn qp-btn-purple" style="width:100%;margin-top:8px;">+ Добавить вопрос</button>
+    </aside>
+
+    <section class="qp-panel" id="active-question-editor">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <strong id="active-q-label">Вопрос #1</strong>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <label style="font-size:0.85rem;font-weight:700;">Время (сек):
+            <input type="number" id="q-time-limit" min="7" max="120" class="qp-input" style="width:82px;display:inline-block;padding:6px 10px;" aria-describedby="q-time-hint" />
+          </label>
+          <label style="font-size:0.85rem;font-weight:700;">Баллы:
+            <input type="number" id="q-points" min="100" max="5000" step="100" class="qp-input" style="width:96px;display:inline-block;padding:6px 10px;" />
+          </label>
+          <button type="button" id="move-up-btn" class="qp-btn qp-btn-light" style="padding:7px 10px;font-size:0.82rem;" title="Переместить выше" aria-label="Переместить вопрос выше">↑</button>
+          <button type="button" id="move-down-btn" class="qp-btn qp-btn-light" style="padding:7px 10px;font-size:0.82rem;" title="Переместить ниже" aria-label="Переместить вопрос ниже">↓</button>
+          <button type="button" id="remove-question-btn" class="qp-btn qp-btn-red" style="padding:7px 12px;font-size:0.82rem;">Удалить</button>
+        </div>
+      </div>
+
+      <p id="q-time-hint" class="qp-field-error" role="status" aria-live="polite" style="display:none;margin:-6px 0 12px;"></p>
+      <div style="margin-bottom:16px;">
+        <label class="qp-label">Текст вопроса *</label>
+        <input type="text" id="q-text-input" placeholder="Введите вопрос..." maxlength="400" class="qp-input qp-input-lg" />
+      </div>
+
+      <div id="active-media-slot" style="margin-bottom:16px;"></div>
+      <div id="media-upload-stash" hidden></div>
+
+      <div style="font-weight:800;margin-bottom:8px;">Варианты ответа (заполните минимум 2 и отметьте правильный):</div>
+      <div id="question-inline-error" class="qp-field-error" style="display:none;margin:0 0 10px;" role="alert"></div>
+      <div class="qp-choices-grid" id="choices-editor"></div>
+    </section>
+  </div>
+
+  <div style="margin-top:24px;display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap;">
+    <a href="{% url 'quizzes:my_quizzes' %}" class="qp-btn qp-btn-light">Отмена</a>
+    <button type="submit" class="qp-btn qp-btn-primary" style="padding:13px 26px;font-size:1rem;">Сохранить квиз</button>
+  </div>
+</form>
+
+{{ questions_json|json_script:"initial-questions" }}
+
+<script>
+(function() {
+  const initialQuestions = JSON.parse(document.getElementById("initial-questions").textContent);
+  let questions = Array.isArray(initialQuestions) && initialQuestions.length ? initialQuestions : [
+    {
+      text: "",
+      time_limit: 20,
+      points: 1000,
+      choices: [
+        {text: "", is_correct: true},
+        {text: "", is_correct: false},
+        {text: "", is_correct: false},
+        {text: "", is_correct: false},
+      ],
+    },
+  ];
+  questions = questions.filter((q) => q && typeof q === "object");
+  if (!questions.length) questions = [{text: "", time_limit: 20, points: 1000, choices: []}];
+  questions.forEach((q) => {
+    q.text = typeof q.text === "string" ? q.text : "";
+    // Older questions may have been saved with less than 7 s: bring them into range (7–120 s).
+    const savedLimit = Math.round(Number(q.time_limit));
+    q.time_limit = Number.isFinite(savedLimit) && savedLimit > 0 ? Math.min(120, Math.max(7, savedLimit)) : 20;
+    q.media_url = typeof q.media_url === "string" ? q.media_url : "";
+    if (!Array.isArray(q.choices)) q.choices = [];
+    q.choices = q.choices.slice(0, 4).map((c) => ({
+      text: c && typeof c.text === "string" ? c.text : "",
+      is_correct: Boolean(c && c.is_correct),
+    }));
+    while (q.choices.length < 4) {
+      q.choices.push({text: "", is_correct: q.choices.length === 0});
+    }
+  });
+  // Media already stored for this quiz: an imported JSON may reference it again.
+  const knownMediaUrls = new Set(questions.map((q) => q.media_url).filter(Boolean));
+
+  let mediaInputs = questions.map(() => createMediaInput());
+  let activeIndex = 0;
+
+  const MIN_TIME_LIMIT = 7;
+  const MAX_TIME_LIMIT = 120;
+  const MIN_TIME_MESSAGE = "Минимальное время на вопрос — 7 секунд.";
+  const MEDIA_MAX_BYTES = 50 * 1024 * 1024;
+  const MEDIA_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm", ".mov", ".ogv"];
+  const VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov", ".ogv"];
+  let errorIndex = -1;
+
+  const tileClasses = ["tile-0", "tile-1", "tile-2", "tile-3"];
+  const shapes = ["▲", "◆", "●", "■"];
+
+  const slidesList = document.getElementById("slides-list");
+  const slideCount = document.getElementById("slide-count");
+  const activeQLabel = document.getElementById("active-q-label");
+  const qTextInput = document.getElementById("q-text-input");
+  const qTimeInput = document.getElementById("q-time-limit");
+  const qPointsInput = document.getElementById("q-points");
+  const choicesEditor = document.getElementById("choices-editor");
+  const mediaSlot = document.getElementById("active-media-slot");
+  const mediaStash = document.getElementById("media-upload-stash");
+  const hiddenInput = document.getElementById("id_questions_json");
+  const validationBox = document.getElementById("builder-validation-error");
+  const jsonFileInput = document.getElementById("quiz-json-file");
+  const jsonStatus = document.getElementById("quiz-json-status");
+  const titleInput = document.getElementById("id_title");
+  const descriptionInput = document.getElementById("id_description");
+  const categoryInput = document.getElementById("id_category");
+  const tagsInput = document.getElementById("id_tags_input");
+  const coverImageInput = document.getElementById("id_cover_image_url");
+  const coverImagePreview = document.getElementById("cover-image-preview");
+  const inlineError = document.getElementById("question-inline-error");
+
+  function showValidationError(message, questionIndex) {
+    validationBox.textContent = message;
+    validationBox.style.display = "block";
+    errorIndex = typeof questionIndex === "number" ? questionIndex : -1;
+    if (errorIndex >= 0) {
+      activeIndex = errorIndex;
+      renderAll();
+      inlineError.textContent = message;
+      inlineError.style.display = "block";
+    }
+    validationBox.scrollIntoView({behavior: "smooth", block: "center"});
+  }
+
+  function clearValidationError() {
+    validationBox.style.display = "none";
+    validationBox.textContent = "";
+    inlineError.style.display = "none";
+    inlineError.textContent = "";
+    if (errorIndex !== -1) {
+      errorIndex = -1;
+      slidesList.querySelectorAll(".qp-slide-item.has-error").forEach((el) => el.classList.remove("has-error"));
+    }
+  }
+
+  function fileExtension(name) {
+    const dot = String(name || "").lastIndexOf(".");
+    return dot >= 0 ? name.slice(dot).toLowerCase() : "";
+  }
+
+  function mediaFileError(file) {
+    if (!file) return "";
+    if (!MEDIA_EXTENSIONS.includes(fileExtension(file.name))) {
+      return `Файл «${file.name}»: разрешены изображения PNG, JPG, WebP, GIF и видео MP4, WebM, MOV, OGV.`;
+    }
+    if (file.size > MEDIA_MAX_BYTES) {
+      return `Файл «${file.name}»: размер медиафайла не должен превышать 50 МБ.`;
+    }
+    return "";
+  }
+
+  function updateCoverPreview() {
+    const url = coverImageInput.value.trim();
+    coverImagePreview.style.display = url ? "block" : "none";
+    if (url) coverImagePreview.src = url;
+    else coverImagePreview.removeAttribute("src");
+  }
+
+  coverImageInput.addEventListener("input", updateCoverPreview);
+  coverImagePreview.addEventListener("error", () => { coverImagePreview.style.display = "none"; });
+  updateCoverPreview();
+
+  function showJsonStatus(message, isError) {
+    jsonStatus.textContent = message;
+    jsonStatus.style.color = isError ? "#b91c1c" : "#166534";
+  }
+
+  function createMediaInput() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.ogv,image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/ogg";
+    input.className = "qp-input";
+    input.addEventListener("change", () => {
+      const idx = Number(input.dataset.questionIndex);
+      const file = input.files && input.files[0];
+      const error = mediaFileError(file);
+      if (error) {
+        input.value = "";
+        showValidationError(`Вопрос #${idx + 1}: ${error}`, idx);
+        return;
+      }
+      if (questions[idx] && file) questions[idx].remove_media = false;
+      clearValidationError();
+      if (idx === activeIndex) renderMediaEditor();
+    });
+    return input;
+  }
+
+  function renderMediaEditor() {
+    mediaSlot.replaceChildren();
+    const question = questions[activeIndex];
+    const input = mediaInputs[activeIndex];
+    input.name = `question_media_${activeIndex}`;
+    input.id = `question-media-${activeIndex}`;
+    input.dataset.questionIndex = activeIndex;
+
+    const label = document.createElement("label");
+    label.htmlFor = input.id;
+    label.className = "qp-label";
+    label.textContent = "Изображение или видео (необязательно, до 50 МБ)";
+    mediaSlot.appendChild(label);
+    mediaSlot.appendChild(input);
+
+    const status = document.createElement("p");
+    status.className = "builder-media-status";
+    status.style.cssText = "margin:6px 0;color:var(--qp-muted);font-size:0.88rem;";
+    const selectedFile = input.files && input.files[0];
+    const hasSavedMedia = Boolean(question.media_url) && !question.remove_media;
+    if (selectedFile) status.textContent = `Выбран файл: ${selectedFile.name} (${(selectedFile.size / 1024 / 1024).toFixed(1)} МБ)`;
+    else if (hasSavedMedia) status.textContent = "Для вопроса уже прикреплён медиафайл.";
+    else status.textContent = "Файл не прикреплён.";
+    mediaSlot.appendChild(status);
+
+    if (hasSavedMedia && !selectedFile) {
+      const isVideo = VIDEO_EXTENSIONS.includes(fileExtension(question.media_url));
+      const preview = document.createElement(isVideo ? "video" : "img");
+      preview.src = question.media_url;
+      preview.className = "builder-media-preview";
+      if (isVideo) { preview.controls = true; preview.playsInline = true; preview.preload = "metadata"; }
+      else preview.alt = "Прикреплённое изображение";
+      mediaSlot.appendChild(preview);
+    }
+
+    if (selectedFile || hasSavedMedia) {
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "qp-btn qp-btn-light";
+      removeBtn.textContent = selectedFile ? "Отменить выбор файла" : "Удалить медиафайл";
+      removeBtn.addEventListener("click", () => {
+        if (selectedFile) {
+          input.value = "";
+        } else {
+          question.remove_media = true;
+          question.media_url = "";
+          input.value = "";
+        }
+        renderMediaEditor();
+      });
+      mediaSlot.appendChild(removeBtn);
+    }
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (m) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+  }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  function renderAll() {
+    if (activeIndex >= questions.length) activeIndex = Math.max(0, questions.length - 1);
+    slideCount.textContent = questions.length;
+    mediaStash.replaceChildren();
+    questions.forEach((_, index) => {
+      const input = mediaInputs[index];
+      input.name = `question_media_${index}`;
+      input.dataset.questionIndex = index;
+      if (index !== activeIndex) mediaStash.appendChild(input);
+    });
+
+    slidesList.innerHTML = "";
+    questions.forEach((q, idx) => {
+      const div = document.createElement("div");
+      div.className = "qp-slide-item" + (idx === activeIndex ? " active" : "") + (idx === errorIndex ? " has-error" : "");
+      const hasMedia = (mediaInputs[idx].files && mediaInputs[idx].files.length) || (q.media_url && !q.remove_media);
+      div.innerHTML = `<span>${idx + 1}. ${q.text ? escapeHtml(q.text.slice(0, 26)) : "<em>Новый вопрос</em>"}</span><span>${hasMedia ? "🖼 " : ""}${q.time_limit || 20}с</span>`;
+      div.addEventListener("click", () => {
+        activeIndex = idx;
+        renderAll();
+      });
+      slidesList.appendChild(div);
+    });
+
+    const cur = questions[activeIndex];
+    activeQLabel.textContent = `Вопрос #${activeIndex + 1} из ${questions.length}`;
+    document.getElementById("move-up-btn").disabled = activeIndex === 0;
+    document.getElementById("move-down-btn").disabled = activeIndex === questions.length - 1;
+    if (errorIndex !== activeIndex) {
+      inlineError.style.display = "none";
+    }
+    qTextInput.value = cur.text || "";
+    qTimeInput.value = cur.time_limit || 20;
+    qPointsInput.value = cur.points || 1000;
+    renderMediaEditor();
+
+    choicesEditor.innerHTML = "";
+    cur.choices.forEach((c, cIdx) => {
+      const box = document.createElement("div");
+      box.className = `qp-choice-tile ${tileClasses[cIdx % 4]}`;
+      box.style.cursor = "default";
+      box.innerHTML = `
+        <span style="font-size:1.25rem;">${shapes[cIdx % 4]}</span>
+        <input type="text" value="${escapeAttr(c.text || "")}" placeholder="Вариант ${cIdx + 1}" maxlength="250"
+          style="flex:1;padding:8px 10px;border-radius:8px;border:none;font-family:inherit;font-weight:700;color:#18181b;"
+          data-choice-idx="${cIdx}" class="choice-text-field" />
+        <label style="display:flex;align-items:center;gap:4px;font-size:0.85rem;cursor:pointer;background:rgba(0,0,0,0.22);padding:6px 9px;border-radius:8px;">
+          <input type="radio" name="correct_choice_radio" ${c.is_correct ? "checked" : ""} data-choice-idx="${cIdx}" class="choice-correct-radio" />
+          Верно
+        </label>
+      `;
+      choicesEditor.appendChild(box);
+    });
+
+    choicesEditor.querySelectorAll(".choice-text-field").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        const i = Number(e.target.dataset.choiceIdx);
+        questions[activeIndex].choices[i].text = e.target.value;
+      });
+    });
+
+    choicesEditor.querySelectorAll(".choice-correct-radio").forEach((rad) => {
+      rad.addEventListener("change", (e) => {
+        const chosenIdx = Number(e.target.dataset.choiceIdx);
+        questions[activeIndex].choices.forEach((ch, i) => {
+          ch.is_correct = i === chosenIdx;
+        });
+      });
+    });
+  }
+
+  qTextInput.addEventListener("input", (e) => {
+    questions[activeIndex].text = e.target.value;
+    const activeSlide = slidesList.children[activeIndex];
+    if (activeSlide && activeSlide.firstElementChild) {
+      activeSlide.firstElementChild.innerHTML = `${activeIndex + 1}. ${e.target.value ? escapeHtml(e.target.value.slice(0, 26)) : "<em>Новый вопрос</em>"}`;
+    }
+  });
+
+  function clampNumber(value, min, max, fallback) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n) || n === 0) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  const timeHint = document.getElementById("q-time-hint");
+  function showTimeHint(message) {
+    timeHint.textContent = message;
+    timeHint.style.display = message ? "block" : "none";
+  }
+
+  qTimeInput.addEventListener("change", (e) => {
+    const raw = Math.round(Number(e.target.value));
+    const value = clampNumber(e.target.value, MIN_TIME_LIMIT, MAX_TIME_LIMIT, 20);
+    questions[activeIndex].time_limit = value;
+    if (Number.isFinite(raw) && raw < MIN_TIME_LIMIT) {
+      showTimeHint(`${MIN_TIME_MESSAGE} Установлено значение ${value} с.`);
+    } else if (Number.isFinite(raw) && raw > MAX_TIME_LIMIT) {
+      showTimeHint(`Максимальное время на вопрос — ${MAX_TIME_LIMIT} секунд. Установлено значение ${value} с.`);
+    } else {
+      showTimeHint("");
+    }
+    renderAll();
+  });
+
+  qPointsInput.addEventListener("change", (e) => {
+    questions[activeIndex].points = clampNumber(e.target.value, 100, 5000, 1000);
+    qPointsInput.value = questions[activeIndex].points;
+  });
+
+  function moveQuestion(offset) {
+    const target = activeIndex + offset;
+    if (target < 0 || target >= questions.length) return;
+    // Questions and their file inputs move together, so media stays attached.
+    [questions[activeIndex], questions[target]] = [questions[target], questions[activeIndex]];
+    [mediaInputs[activeIndex], mediaInputs[target]] = [mediaInputs[target], mediaInputs[activeIndex]];
+    activeIndex = target;
+    clearValidationError();
+    renderAll();
+  }
+  document.getElementById("move-up-btn").addEventListener("click", () => moveQuestion(-1));
+  document.getElementById("move-down-btn").addEventListener("click", () => moveQuestion(1));
+
+  document.getElementById("add-question-btn").addEventListener("click", () => {
+    questions.push({
+      text: "",
+      time_limit: 20,
+      points: 1000,
+      media_url: "",
+      choices: [
+        {text: "", is_correct: true},
+        {text: "", is_correct: false},
+        {text: "", is_correct: false},
+        {text: "", is_correct: false},
+      ],
+    });
+    mediaInputs.push(createMediaInput());
+    activeIndex = questions.length - 1;
+    renderAll();
+  });
+
+  document.getElementById("remove-question-btn").addEventListener("click", () => {
+    if (questions.length <= 1) {
+      showValidationError("В квизе должен остаться хотя бы один вопрос.");
+      return;
+    }
+    if (!window.confirm(`Удалить вопрос #${activeIndex + 1}?`)) return;
+    questions.splice(activeIndex, 1);
+    mediaInputs.splice(activeIndex, 1);
+    clearValidationError();
+    renderAll();
+  });
+
+  document.getElementById("import-quiz-json-btn").addEventListener("click", () => jsonFileInput.click());
+  jsonFileInput.addEventListener("change", async () => {
+    const file = jsonFileInput.files && jsonFileInput.files[0];
+    if (!file) return;
+    try {
+      const payload = JSON.parse(await file.text());
+      const raw = Array.isArray(payload) ? payload : payload.questions;
+      if (!Array.isArray(raw) || !raw.length) throw new Error("В JSON нет вопросов.");
+      let mediaToReattach = 0;
+      questions = raw.filter((q) => q && typeof q === "object").map((q) => {
+        const wantedMedia = typeof q.media_url === "string" ? q.media_url : "";
+        const keepMedia = Boolean(wantedMedia) && knownMediaUrls.has(wantedMedia);
+        if (wantedMedia && !keepMedia) mediaToReattach += 1;
+        const choices = (q.choices || []).slice(0, 4).map((c) => (
+          typeof c === "string" ? {text: c, is_correct: false} : {text: String(c.text || ""), is_correct: Boolean(c.is_correct)}
+        ));
+        while (choices.length < 4) choices.push({text: "", is_correct: false});
+        if (!choices.some((c) => c.is_correct)) choices[0].is_correct = true;
+        return {
+          text: String(q.text || q.question || ""),
+          time_limit: clampNumber(q.time_limit, MIN_TIME_LIMIT, MAX_TIME_LIMIT, 20),
+          points: clampNumber(q.points, 100, 5000, 1000),
+          media_url: keepMedia ? wantedMedia : "",
+          choices,
+        };
+      });
+      if (!Array.isArray(payload)) {
+        if (payload.title) titleInput.value = payload.title;
+        if (payload.description) descriptionInput.value = payload.description;
+        if (payload.category) categoryInput.value = payload.category;
+        if (Array.isArray(payload.tags)) tagsInput.value = payload.tags.join(", ");
+        if (payload.cover_image_url) { coverImageInput.value = payload.cover_image_url; updateCoverPreview(); }
+      }
+      mediaInputs = questions.map(() => createMediaInput());
+      activeIndex = 0;
+      renderAll();
+      if (!questions.length) throw new Error("В JSON нет вопросов.");
+      showJsonStatus(
+        `Импортировано вопросов: ${questions.length}.` +
+          (mediaToReattach ? ` Медиа нужно прикрепить заново: ${mediaToReattach}.` : ""),
+        false,
+      );
+    } catch (err) {
+      showJsonStatus(err instanceof Error ? err.message : "Ошибка чтения JSON.", true);
+    } finally {
+      jsonFileInput.value = "";
+    }
+  });
+
+  document.getElementById("export-quiz-json-btn").addEventListener("click", () => {
+    const data = {
+      format: "quizpulse.quiz",
+      version: 1,
+      title: titleInput.value,
+      description: descriptionInput.value,
+      cover_image_url: coverImageInput.value,
+      category: categoryInput.value,
+      tags: tagsInput.value.split(",").map((t) => t.trim()).filter(Boolean),
+      questions: questions.map((q) => ({
+        text: q.text || "",
+        time_limit: q.time_limit || 20,
+        points: q.points || 1000,
+        media_url: q.remove_media ? "" : (q.media_url || ""),
+        choices: (q.choices || [])
+          .filter((c) => c.text && c.text.trim())
+          .map((c) => ({text: c.text.trim(), is_correct: Boolean(c.is_correct)})),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(titleInput.value.trim() || "quizpulse").replace(/\s+/g, "_")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showJsonStatus("Квиз экспортирован в JSON.", false);
+  });
+
+  document.getElementById("quiz-builder-form").addEventListener("submit", (e) => {
+    clearValidationError();
+    if (!titleInput.value.trim()) {
+      e.preventDefault();
+      showValidationError("Введите название квиза.");
+      titleInput.focus();
+      return;
+    }
+    for (let i = 0; i < questions.length; i += 1) {
+      const q = questions[i];
+      if (!q.text || !q.text.trim()) {
+        e.preventDefault();
+        showValidationError(`Вопрос #${i + 1}: введите текст вопроса.`, i);
+        qTextInput.focus();
+        return;
+      }
+      const nonEmptyChoices = (q.choices || []).filter((c) => c.text && c.text.trim());
+      if (nonEmptyChoices.length < 2) {
+        e.preventDefault();
+        showValidationError(`Вопрос #${i + 1}: заполните минимум 2 варианта ответа.`, i);
+        return;
+      }
+      if (!nonEmptyChoices.some((c) => c.is_correct)) {
+        e.preventDefault();
+        showValidationError(`Вопрос #${i + 1}: отметьте правильный ответ среди заполненных вариантов.`, i);
+        return;
+      }
+      const limit = Number(q.time_limit);
+      if (!Number.isFinite(limit) || limit < MIN_TIME_LIMIT || limit > MAX_TIME_LIMIT) {
+        e.preventDefault();
+        showValidationError(`Вопрос #${i + 1}: ${MIN_TIME_MESSAGE} Максимум — ${MAX_TIME_LIMIT} секунд.`, i);
+        return;
+      }
+      const mediaError = mediaFileError(mediaInputs[i].files && mediaInputs[i].files[0]);
+      if (mediaError) {
+        e.preventDefault();
+        showValidationError(`Вопрос #${i + 1}: ${mediaError}`, i);
+        return;
+      }
+    }
+    // Make sure every file input is inside the form with the name of its current position.
+    questions.forEach((_, index) => {
+      mediaInputs[index].name = `question_media_${index}`;
+    });
+    hiddenInput.value = JSON.stringify(questions);
+  });
+
+  renderAll();
+})();
+</script>
+{% endblock %}

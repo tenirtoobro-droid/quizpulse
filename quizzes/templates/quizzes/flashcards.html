@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Карточки — {{ quiz.title }}{% endblock %}
+{% block content %}
+<div class="qp-panel fc-header">
+  <a href="{% url 'quizzes:quiz_preview' quiz.pk %}" class="qp-btn qp-btn-light">← Назад к квизу</a>
+  <div class="fc-header-title">
+    <span class="qp-badge" style="background:var(--qp-primary);">Режим заучивания</span>
+    <h1>{{ quiz.title }}</h1>
+  </div>
+</div>
+
+{% if cards %}
+<section id="flashcards-app" class="fc-app" data-total="{{ cards|length }}">
+  <div class="fc-progress" aria-label="Прогресс изучения">
+    <div class="fc-progress-labels">
+      <span class="fc-known-label">Знаю: <strong id="fc-known-count">0</strong></span>
+      <span id="fc-position" aria-live="polite">Карточка 1 из {{ cards|length }}</span>
+      <span class="fc-learning-label">Ещё учу: <strong id="fc-learning-count">0</strong></span>
+    </div>
+    <div class="fc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="{{ cards|length }}" aria-valuenow="0" id="fc-progress-bar">
+      <div class="fc-progress-known" id="fc-progress-known"></div>
+      <div class="fc-progress-learning" id="fc-progress-learning"></div>
+    </div>
+    <div class="fc-progress-caption">
+      Изучено <strong id="fc-learned-total">0</strong> из {{ cards|length }} • осталось <strong id="fc-remaining-total">{{ cards|length }}</strong>
+    </div>
+  </div>
+
+  <div id="fc-study">
+    <div class="fc-scene">
+      <div id="fc-card" class="fc-card" role="button" tabindex="0" aria-pressed="false"
+           aria-label="Карточка. Нажмите или пробел, чтобы перевернуть">
+        <div class="fc-face fc-front">
+          <span class="fc-face-label">Вопрос</span>
+          <div id="fc-front-media" class="fc-media"></div>
+          <div id="fc-front-text" class="fc-text"></div>
+          <span class="fc-hint">Нажмите или «Пробел», чтобы перевернуть</span>
+        </div>
+        <div class="fc-face fc-back" aria-hidden="true">
+          <span class="fc-face-label">Ответ</span>
+          <div id="fc-back-text" class="fc-text fc-answer-text"></div>
+          <span class="fc-hint">← / → — листать карточки</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="fc-nav">
+      <button type="button" class="qp-btn qp-btn-light" id="fc-prev" aria-label="Предыдущая карточка">←</button>
+      <button type="button" class="qp-btn qp-btn-blue" id="fc-flip">Перевернуть</button>
+      <button type="button" class="qp-btn qp-btn-light" id="fc-next" aria-label="Следующая карточка">→</button>
+      <button type="button" class="qp-btn qp-btn-light" id="fc-shuffle" aria-pressed="false">🔀 Перемешать</button>
+    </div>
+
+    <div class="fc-grade">
+      <button type="button" class="qp-btn fc-btn-learning" id="fc-mark-learning">↺ Ещё учу / Повторить</button>
+      <button type="button" class="qp-btn fc-btn-known" id="fc-mark-known">✓ Знаю</button>
+    </div>
+    <p class="fc-keys">Клавиши: <kbd>Пробел</kbd> — перевернуть, <kbd>←</kbd> <kbd>→</kbd> — листать, <kbd>1</kbd> — ещё учу, <kbd>2</kbd> — знаю</p>
+  </div>
+
+  <div id="fc-summary" class="qp-panel fc-summary" hidden>
+    <h2 id="fc-summary-title">Раунд завершён!</h2>
+    <p id="fc-summary-text"></p>
+    <div class="fc-summary-actions">
+      <button type="button" class="qp-btn qp-btn-purple" id="fc-review-learning">Повторить карточки «Ещё учу»</button>
+      <button type="button" class="qp-btn qp-btn-light" id="fc-restart">Начать заново</button>
+      <a href="{% url 'quizzes:quiz_play' quiz.pk %}" class="qp-btn qp-btn-primary">Пройти тест</a>
+    </div>
+  </div>
+</section>
+{{ cards|json_script:"flashcards-data" }}
+{% else %}
+  <div class="qp-panel"><p>В этом квизе пока нет карточек.</p></div>
+{% endif %}
+
+<script>
+(function() {
+  const app = document.getElementById("flashcards-app");
+  if (!app) return;
+  const cards = JSON.parse(document.getElementById("flashcards-data").textContent);
+  const total = cards.length;
+
+  const el = (id) => document.getElementById(id);
+  const card = el("fc-card");
+  const study = el("fc-study");
+  const summary = el("fc-summary");
+  const backFace = card.querySelector(".fc-back");
+  const frontFace = card.querySelector(".fc-front");
+
+  // status[cardIndex] = "known" | "learning" | undefined
+  const status = new Array(total).fill(undefined);
+  let deck = cards.map((_, i) => i);
+  let pos = 0;
+  let flipped = false;
+  let shuffled = false;
+
+  function shuffle(list) {
+    const copy = list.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function setFlipped(value) {
+    flipped = value;
+    card.classList.toggle("is-flipped", flipped);
+    card.setAttribute("aria-pressed", String(flipped));
+    frontFace.setAttribute("aria-hidden", String(flipped));
+    backFace.setAttribute("aria-hidden", String(!flipped));
+  }
+
+  function renderMedia(data) {
+    const slot = el("fc-front-media");
+    slot.replaceChildren();
+    if (!data.media_url) return;
+    const media = document.createElement(data.media_is_video ? "video" : "img");
+    media.src = data.media_url;
+    if (data.media_is_video) {
+      media.controls = true;
+      media.playsInline = true;
+      media.addEventListener("click", (e) => e.stopPropagation());
+    } else {
+      media.alt = "Медиа к карточке";
+    }
+    slot.appendChild(media);
+  }
+
+  function renderProgress() {
+    const known = status.filter((s) => s === "known").length;
+    const learning = status.filter((s) => s === "learning").length;
+    el("fc-known-count").textContent = known;
+    el("fc-learning-count").textContent = learning;
+    el("fc-learned-total").textContent = known;
+    el("fc-remaining-total").textContent = total - known;
+    el("fc-progress-known").style.width = `${(known / total) * 100}%`;
+    el("fc-progress-learning").style.width = `${(learning / total) * 100}%`;
+    el("fc-progress-bar").setAttribute("aria-valuenow", String(known));
+  }
+
+  function renderCard() {
+    const index = deck[pos];
+    const data = cards[index];
+    setFlipped(false);
+    el("fc-front-text").textContent = data.question;
+    el("fc-back-text").textContent = data.answer;
+    renderMedia(data);
+    card.classList.remove("fc-known", "fc-learning");
+    if (status[index]) card.classList.add(`fc-${status[index]}`);
+    el("fc-position").textContent = `Карточка ${pos + 1} из ${deck.length}`;
+    el("fc-prev").disabled = pos === 0;
+    el("fc-next").disabled = pos >= deck.length - 1;
+    renderProgress();
+  }
+
+  function showSummary() {
+    const known = status.filter((s) => s === "known").length;
+    const learning = status.filter((s) => s === "learning").length;
+    study.hidden = true;
+    summary.hidden = false;
+    el("fc-summary-title").textContent = known === total ? "Отлично! Вы знаете все карточки 🎉" : "Раунд завершён!";
+    el("fc-summary-text").textContent =
+      `Знаю: ${known} из ${total}. Ещё учу: ${learning}. Не отмечено: ${total - known - learning}.`;
+    const reviewBtn = el("fc-review-learning");
+    reviewBtn.hidden = learning === 0;
+    reviewBtn.textContent = `Повторить карточки «Ещё учу» (${learning})`;
+    renderProgress();
+    (learning ? reviewBtn : el("fc-restart")).focus();
+  }
+
+  function startDeck(indices) {
+    deck = shuffled ? shuffle(indices) : indices.slice();
+    pos = 0;
+    study.hidden = false;
+    summary.hidden = true;
+    renderCard();
+    card.focus();
+  }
+
+  function go(delta) {
+    const next = pos + delta;
+    if (next < 0 || next >= deck.length) return;
+    pos = next;
+    renderCard();
+  }
+
+  function mark(value) {
+    status[deck[pos]] = value;
+    if (pos >= deck.length - 1) {
+      showSummary();
+    } else {
+      pos += 1;
+      renderCard();
+    }
+  }
+
+  card.addEventListener("click", () => setFlipped(!flipped));
+  el("fc-flip").addEventListener("click", () => setFlipped(!flipped));
+  el("fc-prev").addEventListener("click", () => go(-1));
+  el("fc-next").addEventListener("click", () => go(1));
+  el("fc-mark-known").addEventListener("click", () => mark("known"));
+  el("fc-mark-learning").addEventListener("click", () => mark("learning"));
+  el("fc-shuffle").addEventListener("click", () => {
+    shuffled = true;
+    el("fc-shuffle").setAttribute("aria-pressed", "true");
+    const current = deck[pos];
+    deck = shuffle(deck);
+    // Keep the card the user is looking at first, the rest is randomized.
+    deck.splice(deck.indexOf(current), 1);
+    deck.unshift(current);
+    pos = 0;
+    renderCard();
+  });
+  el("fc-review-learning").addEventListener("click", () => {
+    startDeck(status.map((s, i) => (s === "learning" ? i : -1)).filter((i) => i >= 0));
+  });
+  el("fc-restart").addEventListener("click", () => {
+    status.fill(undefined);
+    startDeck(cards.map((_, i) => i));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (study.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (["INPUT", "TEXTAREA", "SELECT", "VIDEO"].includes(tag)) return;
+    if (e.key === " " || e.code === "Space") {
+      // Space on a focused button should flip the card, not press the button.
+      e.preventDefault();
+      if (!e.repeat) setFlipped(!flipped);
+    } else if (e.key === "Enter" && e.target === card) {
+      e.preventDefault();
+      setFlipped(!flipped);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      go(-1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      go(1);
+    } else if (e.key === "1") {
+      mark("learning");
+    } else if (e.key === "2") {
+      mark("known");
+    }
+  });
+  // A space keyup on a focused button would "click" it after we flipped the card.
+  document.addEventListener("keyup", (e) => {
+    if ((e.key === " " || e.code === "Space") && !study.hidden && e.target && e.target.tagName === "BUTTON") {
+      e.preventDefault();
+    }
+  });
+
+  renderCard();
+})();
+</script>
+{% endblock %}

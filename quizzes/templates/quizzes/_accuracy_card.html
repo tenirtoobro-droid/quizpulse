@@ -1,0 +1,32 @@
+{% comment %}
+Dartboard accuracy card. Params: attempt (Attempt), compact (bool), heading (bool, show "Последняя попытка").
+{% endcomment %}
+<section class="qp-panel qp-accuracy-card{% if compact %} qp-accuracy-card--compact{% endif %}" aria-labelledby="accuracy-title-{{ attempt.pk }}">
+  <div class="qp-accuracy-head">
+    {% if heading %}<span class="qp-accuracy-kicker">Последняя попытка</span>{% endif %}
+    <h2 class="qp-accuracy-title" id="accuracy-title-{{ attempt.pk }}">Точность ответов</h2>
+    {% if heading %}<div class="qp-accuracy-quiz">{{ attempt.quiz.title }}</div>{% endif %}
+  </div>
+  <div class="qp-accuracy-body">
+    <svg class="qp-target" viewBox="-100 -100 200 200" role="img"
+         aria-label="Мишень: {{ attempt.correct_count }} попаданий из {{ attempt.total_questions }}">
+      <circle class="qp-target-ring qp-target-ring--0" r="97"/>
+      <circle class="qp-target-ring qp-target-ring--1" r="76"/>
+      <circle class="qp-target-ring qp-target-ring--2" r="56"/>
+      <circle class="qp-target-ring qp-target-ring--3" r="36"/>
+      <circle class="qp-target-ring qp-target-ring--4" r="16"/>
+      <path class="qp-target-cross" d="M-97 0H97M0 -97V97"/>
+      {% for mark in attempt.target_marks %}
+        <circle class="qp-target-mark {% if mark.hit %}is-hit{% else %}is-miss{% endif %}" cx="{{ mark.x }}" cy="{{ mark.y }}" r="{{ mark.r }}"/>
+      {% endfor %}
+    </svg>
+    <div class="qp-accuracy-stats">
+      <div class="qp-accuracy-percent">{{ attempt.accuracy_percent }}%</div>
+      <div class="qp-accuracy-count">{{ attempt.correct_count }} из {{ attempt.total_questions }} верных ответов</div>
+      <div class="qp-accuracy-caption">Каждое попадание — верный ответ</div>
+      {% if attempt.correct_count < attempt.total_questions %}
+        <div class="qp-accuracy-legend"><span class="qp-legend-dot is-hit"></span>попадание <span class="qp-legend-dot is-miss"></span>промах</div>
+      {% endif %}
+    </div>
+  </div>
+</section>

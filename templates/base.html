@@ -1,0 +1,86 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru" data-theme="classic" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}QuizPulse — Интерактивные квизы в стиле Kahoot{% endblock %}</title>
+  <script>
+    /* Apply the saved theme before any CSS is painted (no flash of the wrong theme). */
+    (function () {
+      var root = document.documentElement;
+      root.classList.add("js");
+      var theme = "classic", mode = "light";
+      try {
+        theme = localStorage.getItem("qp-theme") || theme;
+        mode = localStorage.getItem("qp-mode") ||
+          (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      } catch (e) {}
+      if (["classic", "cyberpunk", "medieval", "nomad"].indexOf(theme) === -1) theme = "classic";
+      if (mode !== "dark") mode = "light";
+      root.setAttribute("data-theme", theme);
+      root.setAttribute("data-mode", mode);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Nunito:wght@600;700;800;900&family=Russo+One&family=Ruslan+Display&family=Philosopher:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'quizzes/style.css' %}" />
+  <script src="{% static 'quizzes/app.js' %}"></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% block backdrop %}{% endblock %}
+  {% if not hide_navigation %}
+  <nav class="qp-nav" aria-label="Основная навигация">
+    <div class="qp-nav-inner">
+      <a href="{% url 'quizzes:discover' %}" class="qp-brand">
+        <span class="qp-brand-icon" aria-hidden="true">Q!</span>
+        <span class="qp-brand-text">QuizPulse</span>
+      </a>
+      <div class="qp-nav-tools">
+        <div class="qp-theme-controls">
+          <label for="qp-theme-select" class="sr-only">Стиль оформления</label>
+          <select id="qp-theme-select" class="qp-theme-select" title="Стиль оформления">
+            <option value="classic">🌿 Изумруд</option>
+            <option value="cyberpunk">⚡ Киберпанк</option>
+            <option value="medieval">🛡️ Рыцари</option>
+            <option value="nomad">🦅 Кочевники</option>
+          </select>
+          <button type="button" id="qp-mode-toggle" class="qp-mode-toggle" aria-pressed="false" aria-label="Включить тёмную тему">🌙</button>
+        </div>
+        <button type="button" class="qp-nav-toggle" id="qp-nav-toggle" aria-expanded="false" aria-controls="qp-nav-links">
+          <span aria-hidden="true">☰</span><span class="sr-only">Меню</span>
+        </button>
+      </div>
+      <div class="qp-nav-links" id="qp-nav-links">
+        <a href="{% url 'quizzes:discover' %}" class="qp-nav-link {% if request.resolver_match.url_name == 'discover' %}active{% endif %}">Каталог</a>
+        <a href="{% url 'arena:join_room' %}" class="qp-nav-link {% if request.resolver_match.app_name == 'arena' %}active{% endif %}">Войти по PIN</a>
+        <a href="{% url 'quizzes:my_quizzes' %}" class="qp-nav-link {% if request.resolver_match.url_name == 'my_quizzes' %}active{% endif %}">Мои квизы</a>
+        <a href="{% url 'quizzes:quiz_create' %}" class="qp-btn qp-btn-primary">+ Создать квиз</a>
+        {% if request.user.is_authenticated %}
+          <span class="qp-user-pill">@{{ request.user.username }}</span>
+          <form method="post" action="{% url 'accounts:logout' %}" class="qp-nav-form">
+            {% csrf_token %}
+            <button type="submit" class="qp-btn qp-btn-light">Выйти</button>
+          </form>
+        {% else %}
+          <a href="{% url 'accounts:login' %}" class="qp-nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Войти</a>
+          <a href="{% url 'accounts:register' %}" class="qp-btn qp-btn-yellow">Регистрация</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+
+  <main class="qp-container">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="qp-alert {% if 'error' in message.tags %}qp-alert-error{% elif 'success' in message.tags %}qp-alert-success{% elif 'warning' in message.tags %}qp-alert-warning{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

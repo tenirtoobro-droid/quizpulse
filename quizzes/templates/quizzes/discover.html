@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Каталог квизов — QuizPulse{% endblock %}
+{% block content %}
+<section class="qp-hero">
+  <h1>Играй, соревнуйся и создавай квизы</h1>
+  <p>Создавай викторины в стиле Kahoot за минуту, запускай живые комнаты по PIN-коду для друзей или класса, тренируйся по карточкам и делись тестами в каталоге.</p>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;">
+    <a href="{% url 'quizzes:quiz_create' %}" class="qp-btn qp-btn-yellow">+ Создать квиз</a>
+    <a href="{% url 'arena:join_room' %}" class="qp-btn qp-btn-primary">Войти по PIN</a>
+  </div>
+</section>
+
+<form method="get" class="qp-filter-bar">
+  <div class="qp-search-flex">
+    <input type="text" name="q" value="{{ search_query }}" placeholder="Поиск по названию, теме, автору или #тегу..." class="qp-input" />
+  </div>
+  <div style="min-width:200px;">
+    <select name="category" class="qp-select">
+      <option value="all" {% if selected_category == "all" %}selected{% endif %}>Все темы</option>
+      {% for val, label in categories %}
+        <option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div style="min-width:170px;">
+    <select name="sort" class="qp-select">
+      <option value="popular" {% if sort == "popular" %}selected{% endif %}>Популярные</option>
+      <option value="new" {% if sort == "new" %}selected{% endif %}>Сначала новые</option>
+      <option value="questions" {% if sort == "questions" %}selected{% endif %}>Больше вопросов</option>
+    </select>
+  </div>
+  {% if selected_tag %}
+    <input type="hidden" name="tag" value="{{ selected_tag }}" />
+  {% endif %}
+  <button type="submit" class="qp-btn qp-btn-purple">Найти</button>
+  {% if search_query or selected_category != "all" or selected_tag %}
+    <a href="{% url 'quizzes:discover' %}" class="qp-btn qp-btn-light">Сбросить</a>
+  {% endif %}
+</form>
+
+{% if popular_tags %}
+<div class="qp-chips">
+  <a href="{% url 'quizzes:discover' %}" class="qp-chip {% if not selected_tag %}active{% endif %}">#все теги</a>
+  {% for t in popular_tags %}
+    <a href="?tag={{ t.slug|urlencode }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_category != 'all' %}&category={{ selected_category|urlencode }}{% endif %}{% if sort %}&sort={{ sort|urlencode }}{% endif %}" class="qp-chip {% if selected_tag == t.slug %}active{% endif %}">
+      #{{ t.name }} ({{ t.quiz_count }})
+    </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="qp-grid">
+  {% for quiz in quizzes %}
+    <article class="qp-card">
+      <div>
+        <div class="qp-card-banner banner-c{% cycle '0' '1' '2' '3' %}">
+          {% if quiz.cover_image_url %}
+            <img src="{{ quiz.cover_image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.62);" />
+          {% endif %}
+          <div style="position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;">
+            <span class="qp-badge">{{ quiz.get_category_display }}</span>
+            <span class="qp-badge">{{ quiz.num_questions }} вопр.</span>
+          </div>
+          <div style="position:relative;z-index:1;font-size:0.82rem;opacity:0.95;">▶ {{ quiz.plays_count }} игр</div>
+        </div>
+        <div class="qp-card-body">
+          <h2 class="qp-card-title"><a href="{% url 'quizzes:quiz_preview' quiz.pk %}">{{ quiz.title }}</a></h2>
+          <p class="qp-card-desc">{{ quiz.description|default:"Готов к запуску!"|truncatechars:115 }}</p>
+          {% if quiz.tags.all %}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              {% for tag in quiz.tags.all %}
+                <span class="qp-chip">#{{ tag.name }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+          <div class="qp-card-meta">
+            <span>Автор: <strong>{% if quiz.author %}@{{ quiz.author.username }}{% else %}Гость{% endif %}</strong></span>
+            <span>{{ quiz.created_at|date:"d.m.Y" }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="qp-card-actions">
+        <a href="{% url 'quizzes:quiz_preview' quiz.pk %}" class="qp-btn qp-btn-light">Подробнее</a>
+        <a href="{% url 'quizzes:quiz_play' quiz.pk %}" class="qp-btn qp-btn-primary" style="flex:1;">Играть</a>
+        <a href="{% url 'arena:host_quiz' quiz.pk %}" class="qp-btn qp-btn-purple">PIN</a>
+        {% if request.user.is_authenticated %}
+          <form method="post" action="{% url 'quizzes:quiz_clone' quiz.pk %}" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="qp-btn qp-btn-light" title="Скопировать к себе">Копия</button>
+          </form>
+        {% else %}
+          <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" class="qp-btn qp-btn-light" title="Войдите, чтобы скопировать квиз">Копия</a>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <div class="qp-panel" style="grid-column:1/-1;text-align:center;">
+      <h3>Квизы не найдены</h3>
+      <p style="color:var(--qp-muted);">Сбросьте фильтры или создайте свой первый квиз.</p>
+      <a href="{% url 'quizzes:quiz_create' %}" class="qp-btn qp-btn-primary">+ Создать квиз</a>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

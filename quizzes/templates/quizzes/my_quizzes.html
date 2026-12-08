@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Мои квизы — QuizPulse{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+  <div>
+    <h1 style="margin:0;">Мои квизы</h1>
+    <p style="margin:4px 0 0;color:var(--qp-muted);">Управляйте своими тестами, запускайте живые игры по PIN и смотрите историю результатов.</p>
+  </div>
+  <a href="{% url 'quizzes:quiz_create' %}" class="qp-btn qp-btn-primary">+ Создать новый квиз</a>
+</div>
+
+{% if not request.user.is_authenticated %}
+  <div class="qp-alert" id="guest-login-hint">
+    Играть и учиться можно без регистрации. Чтобы создавать, редактировать и публиковать квизы,
+    <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" style="text-decoration:underline;">войдите</a>
+    или <a href="{% url 'accounts:register' %}" style="text-decoration:underline;">зарегистрируйтесь</a> —
+    квизы и результаты, созданные как гость, перейдут в ваш аккаунт.
+  </div>
+{% endif %}
+
+<div class="qp-grid" style="margin-bottom:32px;">
+  {% for quiz in quizzes %}
+    <article class="qp-card">
+      <div>
+        <div class="qp-card-banner banner-c{{ forloop.counter0|divisibleby:2|yesno:'1,3' }}">
+          {% if quiz.cover_image_url %}
+            <img src="{{ quiz.cover_image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.62);" />
+          {% endif %}
+          <div style="position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;">
+            {% if quiz.is_public %}
+              <span class="qp-badge" style="background:var(--qp-success);">Опубликован</span>
+            {% else %}
+              <span class="qp-badge" style="background:var(--qp-muted);color:var(--qp-surface);">Приватный</span>
+            {% endif %}
+            <span class="qp-badge">{{ quiz.num_questions }} вопр.</span>
+          </div>
+          <div style="position:relative;z-index:1;font-size:0.82rem;">▶ {{ quiz.plays_count }} игр</div>
+        </div>
+        <div class="qp-card-body">
+          <h2 class="qp-card-title"><a href="{% url 'quizzes:quiz_preview' quiz.pk %}">{{ quiz.title }}</a></h2>
+          <p class="qp-card-desc">{{ quiz.description|default:"Без описания"|truncatechars:100 }}</p>
+        </div>
+      </div>
+      <div class="qp-card-actions">
+        <a href="{% url 'quizzes:quiz_preview' quiz.pk %}" class="qp-btn qp-btn-light">Подробнее</a>
+        <a href="{% url 'quizzes:quiz_play' quiz.pk %}" class="qp-btn qp-btn-primary">Играть</a>
+        <a href="{% url 'arena:host_quiz' quiz.pk %}" class="qp-btn qp-btn-purple">PIN</a>
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'quizzes:quiz_edit' quiz.pk %}" class="qp-btn qp-btn-light">Изменить</a>
+        <form method="post" action="{% url 'quizzes:quiz_toggle_publish' quiz.pk %}" style="display:inline;">
+          {% csrf_token %}
+          <button type="submit" class="qp-btn {% if quiz.is_public %}qp-btn-yellow{% else %}qp-btn-blue{% endif %}">
+            {% if quiz.is_public %}Скрыть{% else %}Опубликовать{% endif %}
+          </button>
+        </form>
+        <form method="post" action="{% url 'quizzes:quiz_delete' quiz.pk %}" style="display:inline;" onsubmit="return confirm('Удалить этот квиз?');">
+          {% csrf_token %}
+          <button type="submit" class="qp-btn qp-btn-red">Удалить</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <div class="qp-panel" style="grid-column:1/-1;text-align:center;">
+      <h3>У вас пока нет своих квизов</h3>
+      <p style="color:var(--qp-muted);">Создайте свой первый тест в конструкторе или скопируйте готовый из каталога.</p>
+      <a href="{% url 'quizzes:quiz_create' %}" class="qp-btn qp-btn-primary">+ Создать квиз</a>
+    </div>
+  {% endfor %}
+</div>
+
+{% if attempts %}
+<section class="qp-results-grid" aria-labelledby="recent-results-title">
+  <div class="qp-panel qp-results-list">
+    <h2 id="recent-results-title" style="margin:0 0 12px;">Последние результаты</h2>
+    <ul>
+      {% for a in attempts %}
+        <li>
+          <span class="qp-results-quiz">{{ a.quiz.title }}</span>
+          <span class="qp-results-meta">
+            <span style="color:var(--qp-primary-text);">{{ a.score }} очков</span>
+            · {{ a.correct_count }}/{{ a.total_questions }} · {{ a.accuracy_percent }}%
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% include "quizzes/_accuracy_card.html" with attempt=attempts.0 heading=True %}
+</section>
+{% endif %}
+{% endblock %}

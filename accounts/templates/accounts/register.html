@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Регистрация — QuizPulse{% endblock %}
+{% block body_class %}qp-scene-page{% endblock %}
+{% block backdrop %}{% include "includes/nomad_backdrop.html" %}{% endblock %}
+{% block content %}
+<div class="qp-auth-card qp-panel">
+  <div style="text-align:center;margin-bottom:18px;">
+    <span class="qp-badge" style="background:var(--qp-primary);">Новый аккаунт</span>
+    <h1 style="margin:10px 0 6px;">Регистрация в QuizPulse</h1>
+    <p style="color:var(--qp-muted);margin:0;">Создавай квизы, запускай комнаты по PIN и сохраняй результаты.</p>
+  </div>
+
+  {% if form.errors %}
+    <div class="qp-alert qp-alert-error" role="alert" id="form-error-summary">
+      <strong>Не удалось зарегистрироваться:</strong>
+      <ul class="qp-error-list">
+        {% for message in form.error_summary %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% for field in form %}
+      <div class="qp-field{% if field.errors %} qp-field-invalid{% endif %}">
+        <label for="{{ field.id_for_label }}" class="qp-label">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}
+          <div class="qp-field-error">{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    <button type="submit" class="qp-btn qp-btn-primary" style="width:100%;padding:13px;font-size:1rem;">Создать аккаунт</button>
+  </form>
+
+  <p style="margin:18px 0 0;text-align:center;color:var(--qp-muted);font-size:0.94rem;">
+    Уже есть аккаунт? <a href="{% url 'accounts:login' %}" style="color:var(--qp-primary);font-weight:800;">Войти</a>
+  </p>
+</div>
+{% endblock %}

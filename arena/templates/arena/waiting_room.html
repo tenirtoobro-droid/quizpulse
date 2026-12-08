@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Лобби {{ room.pin }} — QuizPulse{% endblock %}
+{% block content %}
+<section class="qp-pin-box">
+  <div>ЛОББИ ОЖИДАНИЯ</div>
+  <div class="qp-pin-code">{{ room.pin }}</div>
+  <div>Квиз: {{ room.quiz.title }}</div>
+  <p style="margin:8px 0 0;">
+    <span class="qp-not-nomad">Поделитесь PIN-кодом с участниками. Игра начнётся после команды ведущего.</span>
+    <span class="qp-only-nomad">Отправьте PIN-код воинам и послам. Поход начнётся по слову Кагана.</span>
+  </p>
+</section>
+
+<section class="qp-panel" style="margin-bottom:20px;">
+  <div class="arena-lobby-head">
+    <h1 style="margin:0;">
+      <span class="qp-not-nomad">Комната ожидания</span>
+      <span class="qp-only-nomad">Ставка Кагана</span>
+    </h1>
+    {% if is_host %}
+      <span class="arena-host-badge" id="host-title">
+        <span class="qp-not-nomad">🎙 Вы ведущий</span>
+        <span class="qp-only-nomad">👑 Вы — Каган</span>
+      </span>
+    {% endif %}
+  </div>
+  <p id="waiting-status" role="status" aria-live="polite" style="color:var(--qp-muted);">
+    {% if is_host %}Участники подключаются. Нажмите «Начать квиз», когда будете готовы.{% else %}Ожидаем, когда ведущий начнёт квиз…{% endif %}
+  </p>
+  <h2 style="margin:18px 0 10px;">
+    <span class="qp-not-nomad">Участники</span>
+    <span class="qp-only-nomad">Воины и послы Кагана</span>
+    (<span id="waiting-player-count">{{ players|length }}</span>)
+  </h2>
+  <div id="waiting-player-list" class="arena-roster">
+    {% for p in players %}
+      <span class="arena-roster-item">{% include "arena/_avatar.html" with key=p.avatar glyph=p.avatar_glyph label=p.avatar_label %}<span>{{ p.nickname }}</span></span>
+    {% empty %}
+      <span id="waiting-empty" style="color:var(--qp-muted);">Пока никто не подключился.</span>
+    {% endfor %}
+  </div>
+
+  {% if player %}
+    <div class="arena-me-lobby">
+      {% include "arena/_avatar.html" with key=player.avatar glyph=player.avatar_glyph label=player.avatar_label size="lg" %}
+      <span>
+        <span class="qp-not-nomad">Вы в игре как</span>
+        <span class="qp-only-nomad">Воин Кагана:</span>
+        <strong>{{ player.nickname }}</strong>
+      </span>
+    </div>
+    <form method="post" action="{% url 'arena:update_avatar' room.pin %}" id="avatar-form" class="arena-avatar-form">
+      {% csrf_token %}
+      <fieldset class="arena-avatar-picker">
+        <legend class="qp-label">Выберите аватар (до начала игры)</legend>
+        {% for key, glyph, label in avatar_choices %}
+          <label class="arena-avatar-option" title="{{ label }}">
+            <input type="radio" name="avatar" value="{{ key }}" {% if player.avatar == key %}checked{% endif %} />
+            {% include "arena/_avatar.html" with key=key glyph=glyph label=label size="lg" %}
+            <span class="sr-only">{{ label }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <noscript><button type="submit" class="qp-btn qp-btn-light">Сохранить аватар</button></noscript>
+    </form>
+  {% elif not is_host %}
+    <p style="color:var(--qp-muted);margin-top:16px;">
+      Вы пока не присоединились к игре.
+      <a href="{% url 'arena:join_room' %}?pin={{ room.pin }}" style="color:var(--qp-primary);font-weight:800;">Войти по PIN</a>
+    </p>
+  {% endif %}
+
+  {% if is_host %}
+    <form method="post" action="{% url 'arena:start_room' room.pin %}" style="margin-top:22px;">
+      {% csrf_token %}
+      <button type="submit" id="start-room-btn" class="qp-btn qp-btn-primary qp-btn-lg" {% if not players %}disabled{% endif %}>
+        <span class="qp-not-nomad">Начать квиз</span><span class="qp-only-nomad">Начать поход</span>
+      </button>
+      <p id="start-hint" style="color:var(--qp-muted);margin:8px 0 0;">Ведущий не участвует как игрок — он управляет игрой и видит статистику.</p>
+    </form>
+  {% else %}
+    <div style="margin-top:22px;">
+      <a href="{% url 'quizzes:discover' %}" class="qp-btn qp-btn-light">Вернуться в каталог</a>
+    </div>
+  {% endif %}
+</section>
+
+<script>
+(function() {
+  const statusUrl = "{% url 'arena:room_status' room.pin %}";
+  const status = document.getElementById("waiting-status");
+  const playerList = document.getElementById("waiting-player-list");
+  const playerCount = document.getElementById("waiting-player-count");
+  let redirecting = false;
+
+  async function refreshWaitingRoom() {
+    try {
+      const response = await fetch(statusUrl, {cache: "no-store", credentials: "same-origin"});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      playerCount.textContent = data.players.length;
+      const startBtn = document.getElementById("start-room-btn");
+      if (startBtn) startBtn.disabled = data.players.length === 0;
+      playerList.replaceChildren();
+      const roster = data.player_details || [];
+      if (roster.length) {
+        roster.forEach((p) => {
+          const item = document.createElement("span");
+          item.className = "arena-roster-item";
+          const name = document.createElement("span");
+          name.textContent = p.nickname;
+          item.append(window.QP.avatar(p), name);
+          playerList.appendChild(item);
+        });
+      } else {
+        const empty = document.createElement("span");
+        empty.style.color = "var(--qp-muted)";
+        empty.textContent = "Пока никто не подключился.";
+        playerList.appendChild(empty);
+      }
+      if (data.started && !redirecting) {
+        redirecting = true;
+        status.textContent = "Ведущий запустил квиз. Переходим к первому вопросу…";
+        window.location.reload();
+      } else if (!data.active) {
+        status.textContent = "Комната закрыта.";
+      }
+    } catch (error) {
+      status.textContent = "Не удалось обновить состояние комнаты. Проверьте подключение.";
+      status.style.color = "var(--qp-danger)";
+    }
+  }
+
+  const avatarForm = document.getElementById("avatar-form");
+  if (avatarForm) {
+    avatarForm.addEventListener("change", () => avatarForm.submit());
+  }
+
+  refreshWaitingRoom();
+  window.setInterval(refreshWaitingRoom, 2000);
+})();
+</script>
+{% endblock %}

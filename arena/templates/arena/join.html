@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Вход по PIN — QuizPulse{% endblock %}
+{% block body_class %}qp-scene-page{% endblock %}
+{% block backdrop %}{% include "includes/nomad_backdrop.html" %}{% endblock %}
+{% block content %}
+<div class="qp-panel qp-auth-card" style="text-align:center;">
+  <span class="qp-badge" style="background:var(--qp-primary);">Живая игра</span>
+  <h1 style="margin:10px 0 8px;">Подключиться по PIN</h1>
+  <p style="color:var(--qp-muted);margin:0 0 18px;">Введите 6-значный PIN-код комнаты, который показал ведущий.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div style="margin-bottom:12px;">
+      <label for="id_pin" class="sr-only">PIN-код</label>
+      <input type="text" id="id_pin" name="pin" value="{{ pin }}" placeholder="PIN-код (например 482910)" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" class="qp-input qp-input-lg" style="text-align:center;letter-spacing:0.15em;" />
+    </div>
+    <div style="margin-bottom:16px;">
+      <label for="id_nickname" class="sr-only">Никнейм</label>
+      <input type="text" id="id_nickname" name="nickname" value="{{ nickname }}" placeholder="Ваш никнейм" maxlength="60" required class="qp-input" style="text-align:center;" />
+    </div>
+    <button type="submit" class="qp-btn qp-btn-primary" style="width:100%;padding:13px;font-size:1rem;">Войти в лобби</button>
+  </form>
+</div>
+{% endblock %}

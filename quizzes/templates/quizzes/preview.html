@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} — QuizPulse{% endblock %}
+{% block content %}
+<section class="qp-panel" style="margin-bottom:20px;">
+  {% if quiz.cover_image_url %}
+    <img src="{{ quiz.cover_image_url }}" alt="Обложка квиза {{ quiz.title }}" referrerpolicy="no-referrer" style="display:block;width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin-bottom:18px;" />
+  {% endif %}
+  <span class="qp-badge" style="background:var(--qp-primary);">{{ quiz.get_category_display }}</span>
+  <h1 style="margin:10px 0;">{{ quiz.title }}</h1>
+  <p style="color:var(--qp-muted);">{{ quiz.description|default:"Автор не добавил описание." }}</p>
+  <div class="qp-card-meta" style="margin:14px 0;">
+    <span>Автор: <strong>{% if quiz.author %}@{{ quiz.author.username }}{% else %}Гость{% endif %}</strong></span>
+    <span>{{ question_count }} вопросов • до {{ answer_count }} вариантов ответа</span>
+  </div>
+  {% if quiz.tags.all %}
+    <div class="qp-chips">
+      {% for tag in quiz.tags.all %}
+        <span class="qp-chip">#{{ tag.name }}</span>
+      {% endfor %}
+    </div>
+  {% endif %}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
+    <a href="{% url 'quizzes:quiz_play' quiz.pk %}" class="qp-btn qp-btn-primary">Пройти соло</a>
+    <a href="{% url 'quizzes:quiz_flashcards' quiz.pk %}" class="qp-btn qp-btn-blue">Карточки</a>
+    <a href="{% url 'arena:host_quiz' quiz.pk %}" class="qp-btn qp-btn-purple">Запустить игру (PIN)</a>
+    {% if can_edit %}
+      <a href="{% url 'quizzes:quiz_edit' quiz.pk %}" class="qp-btn qp-btn-light">Редактировать</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="qp-panel">
+  <h2 style="margin:0 0 12px;">Вопросы ({{ question_count }})</h2>
+  <ol style="padding-left:22px;">
+    {% for question in questions %}
+      <li style="padding:6px 0;">
+        <strong>{{ question.text }}</strong>
+        <span style="color:var(--qp-muted);">({{ question.time_limit }} сек • {{ question.points }} очков)</span>
+        {% if question.media_file %}
+          {% if question.media_is_video %}
+            <video class="arena-question-media" src="{{ question.media_file.url }}" controls playsinline></video>
+          {% else %}
+            <img class="arena-question-media" src="{{ question.media_file.url }}" alt="Медиа к вопросу" />
+          {% endif %}
+        {% endif %}
+      </li>
+    {% empty %}
+      <li>В этом квизе пока нет вопросов.</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

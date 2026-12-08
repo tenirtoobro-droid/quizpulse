@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} — Игра{% endblock %}
+{% block content %}
+<form method="post" id="play-form" class="play-wrap">
+  {% csrf_token %}
+
+  <div class="play-topbar">
+    <span class="play-progress" id="play-progress" aria-live="polite">Вопрос 1 из {{ questions|length }}</span>
+    <span class="play-timer" role="timer" aria-label="Оставшееся время">
+      <span class="play-timer-label">Таймер</span>
+      <span class="play-timer-value" id="question-timer">--:--</span>
+    </span>
+  </div>
+
+  {% for q in questions %}
+    <section class="play-card question-slide" data-step="{{ forloop.counter0 }}" data-time="{{ q.time_limit }}" {% if not forloop.first %}hidden{% endif %}>
+      <input type="hidden" name="elapsed_ms_{{ q.id }}" value="" class="elapsed-ms-input" />
+      <h1 class="play-question">{{ q.text }}</h1>
+      <p class="play-subtitle">Выберите один ответ</p>
+      {% if q.media_file %}
+        <div class="play-media">
+          {% if q.media_is_video %}
+            <video src="{{ q.media_file.url }}" controls playsinline preload="metadata"></video>
+          {% else %}
+            <img src="{{ q.media_file.url }}" alt="Медиа к вопросу {{ forloop.counter }}" />
+          {% endif %}
+        </div>
+      {% endif %}
+
+      <div class="qp-choices-grid play-choices" role="radiogroup" aria-label="Варианты ответа">
+        {% for choice in q.choices.all %}
+          <label class="qp-choice-tile tile-{{ choice.color_index }}">
+            <input type="radio" name="question_{{ q.id }}" value="{{ choice.id }}" class="answer-radio" />
+            <span class="play-radio" aria-hidden="true"></span>
+            <span class="qp-tile-shape" aria-hidden="true">{% if choice.color_index == 0 %}▲{% elif choice.color_index == 1 %}◆{% elif choice.color_index == 2 %}●{% else %}■{% endif %}</span>
+            <span class="play-choice-text">{{ choice.text }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="play-expired" hidden>Время на этот вопрос вышло.</p>
+    </section>
+  {% endfor %}
+
+  <div class="play-actions">
+    <button type="button" class="play-skip-btn" id="play-skip">Пропустить →</button>
+  </div>
+
+  <div class="play-nick">
+    <span class="play-nick-icon" aria-hidden="true">@</span>
+    <label for="id_nickname" class="play-nick-label">Ник пользователя</label>
+    <input type="text" id="id_nickname" name="nickname" value="{{ default_nick }}" placeholder="Введите никнейм..." maxlength="80" autocomplete="nickname" class="play-nick-input" />
+  </div>
+</form>
+
+<script>
+(function() {
+  const ADVANCE_DELAY_MS = 350;
+  const slides = Array.from(document.querySelectorAll(".question-slide"));
+  const timerEl = document.getElementById("question-timer");
+  const timerPill = timerEl.closest(".play-timer");
+  const progressEl = document.getElementById("play-progress");
+  const skipBtn = document.getElementById("play-skip");
+  const form = document.getElementById("play-form");
+  if (!slides.length) return;
+
+  let current = 0;
+  let remaining = 0;            // seconds left on the current question only
+  let questionStartTime = 0;    // performance.now() when the current question was shown
+  let intervalId = null;
+  let advanceTimeout = null;
+  let submitted = false;
+
+  function limitOf(idx) {
+    return Number(slides[idx].dataset.time) || 20;
+  }
+
+  function formatTime(seconds) {
+    const s = Math.max(0, seconds);
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function renderTimer() {
+    timerEl.textContent = formatTime(remaining);
+    timerPill.classList.toggle("is-low", remaining <= 5);
+  }
+
+  function lockSlide(slide) {
+    slide.classList.add("is-locked");
+    slide.querySelectorAll(".answer-radio").forEach((r) => { r.tabIndex = -1; });
+  }
+
+  function submitQuiz() {
+    if (submitted) return;
+    submitted = true;
+    clearInterval(intervalId);
+    clearTimeout(advanceTimeout);
+    form.submit();
+  }
+
+  function next() {
+    if (current + 1 < slides.length) showSlide(current + 1);
+    else submitQuiz();
+  }
+
+  function showSlide(idx) {
+    // Every question gets its own fresh countdown and millisecond clock.
+    clearInterval(intervalId);
+    clearTimeout(advanceTimeout);
+    current = idx;
+    remaining = limitOf(idx);
+    questionStartTime = performance.now();
+    slides.forEach((s, i) => { s.hidden = i !== current; });
+    progressEl.textContent = `Вопрос ${current + 1} из ${slides.length}`;
+    skipBtn.textContent = current + 1 < slides.length ? "Пропустить →" : "Завершить →";
+    renderTimer();
+    intervalId = setInterval(() => {
+      remaining -= 1;
+      renderTimer();
+      if (remaining <= 0) {
+        clearInterval(intervalId);
+        lockSlide(slides[current]);
+        slides[current].classList.add("is-expired");
+        slides[current].querySelector(".play-expired").hidden = false;
+        next();
+      }
+    }, 1000);
+  }
+
+  document.querySelectorAll(".answer-radio").forEach((radio) => {
+    radio.addEventListener("click", (e) => {
+      // One tap per question: a locked slide (answered or expired) ignores further clicks.
+      if (e.target.closest(".question-slide").classList.contains("is-locked")) e.preventDefault();
+    });
+    radio.addEventListener("change", (e) => {
+      const slide = e.target.closest(".question-slide");
+      if (slides.indexOf(slide) !== current) return;
+      // Stop the countdown immediately; the highlight shows for ADVANCE_DELAY_MS, then we move on.
+      clearInterval(intervalId);
+      const limitMs = limitOf(current) * 1000;
+      const elapsedMs = Math.round(performance.now() - questionStartTime);
+      slide.querySelector(".elapsed-ms-input").value = String(Math.min(limitMs, elapsedMs));
+      e.target.closest(".qp-choice-tile").classList.add("selected");
+      lockSlide(slide);
+      clearTimeout(advanceTimeout);
+      advanceTimeout = setTimeout(next, ADVANCE_DELAY_MS);
+    });
+  });
+
+  skipBtn.addEventListener("click", next);
+  form.addEventListener("submit", () => { submitted = true; clearInterval(intervalId); });
+  // Enter in the nickname field must not finish the quiz early.
+  document.getElementById("id_nickname").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+  });
+
+  showSlide(0);
+})();
+</script>
+{% endblock %}
